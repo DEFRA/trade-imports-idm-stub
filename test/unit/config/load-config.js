@@ -5,6 +5,7 @@ const settingNames = [
   'NODE_ENV',
   'OIDC_COOKIE_KEYS',
   'REDIS_TLS',
+  'SIGNING_KEY',
   'USE_SINGLE_INSTANCE_CACHE'
 ]
 let importCount = 0

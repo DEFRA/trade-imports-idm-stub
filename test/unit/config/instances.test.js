@@ -3,6 +3,8 @@ import { describe, it } from 'node:test'
 
 import { loadConfigWithSettings } from './load-config.js'
 
+const clusterSettings = { USE_SINGLE_INSTANCE_CACHE: 'false' }
+
 describe('cookie key configuration', () => {
   it('reads every comma-separated cookie key, in order', async () => {
     const config = await loadConfigWithSettings({ OIDC_COOKIE_KEYS: ' newest-key , older-key ' })
@@ -10,19 +12,42 @@ describe('cookie key configuration', () => {
     assert.deepEqual(config.oidc.cookieKeys, ['newest-key', 'older-key'])
   })
 
-  it('refuses to start in production without cookie keys', async () => {
-    await assert.rejects(
-      loadConfigWithSettings({ NODE_ENV: 'production' }),
-      /OIDC_COOKIE_KEYS is required when NODE_ENV is production/
-    )
-  })
-
-  it('uses one fixed development key outside production', async () => {
+  it('uses one fixed development key with a single Redis', async () => {
     const firstInstance = await loadConfigWithSettings({})
     const secondInstance = await loadConfigWithSettings({})
 
     assert.deepEqual(firstInstance.oidc.cookieKeys, ['local-development-cookie-key'])
     assert.deepEqual(secondInstance.oidc.cookieKeys, firstInstance.oidc.cookieKeys)
+  })
+})
+
+describe('settings every instance must share', () => {
+  it('refuses to start against a Redis cluster without SIGNING_KEY', async () => {
+    await assert.rejects(
+      loadConfigWithSettings({ ...clusterSettings, OIDC_COOKIE_KEYS: 'cookie-key' }),
+      { message: 'SIGNING_KEY is required when USE_SINGLE_INSTANCE_CACHE is false' }
+    )
+  })
+
+  it('refuses to start against a Redis cluster without OIDC_COOKIE_KEYS', async () => {
+    await assert.rejects(
+      loadConfigWithSettings({ ...clusterSettings, SIGNING_KEY: 'signing-key' }),
+      { message: 'OIDC_COOKIE_KEYS is required when USE_SINGLE_INSTANCE_CACHE is false' }
+    )
+  })
+
+  it('starts against a Redis cluster with both keys', async () => {
+    const config = await loadConfigWithSettings({ ...clusterSettings, SIGNING_KEY: 'signing-key', OIDC_COOKIE_KEYS: 'cookie-key' })
+
+    assert.equal(config.oidc.signingKey, 'signing-key')
+    assert.deepEqual(config.oidc.cookieKeys, ['cookie-key'])
+  })
+
+  it('starts against a single Redis with neither key, even when NODE_ENV is production', async () => {
+    const config = await loadConfigWithSettings({ NODE_ENV: 'production', USE_SINGLE_INSTANCE_CACHE: 'true' })
+
+    assert.equal(config.oidc.signingKey, undefined)
+    assert.deepEqual(config.oidc.cookieKeys, ['local-development-cookie-key'])
   })
 })
 
@@ -35,7 +60,7 @@ describe('redis configuration', () => {
   })
 
   it('connects to a Redis cluster over TLS in production', async () => {
-    const config = await loadConfigWithSettings({ NODE_ENV: 'production', OIDC_COOKIE_KEYS: 'key' })
+    const config = await loadConfigWithSettings({ NODE_ENV: 'production', SIGNING_KEY: 'signing-key', OIDC_COOKIE_KEYS: 'cookie-key' })
 
     assert.equal(config.redis.useSingleInstanceCache, false)
     assert.equal(config.redis.useTLS, true)
@@ -44,7 +69,6 @@ describe('redis configuration', () => {
   it('lets the Redis mode and TLS be set either way', async () => {
     const config = await loadConfigWithSettings({
       NODE_ENV: 'production',
-      OIDC_COOKIE_KEYS: 'key',
       USE_SINGLE_INSTANCE_CACHE: 'TRUE',
       REDIS_TLS: 'false'
     })

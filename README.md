@@ -107,7 +107,7 @@ README. Its `MONGO_*` settings are gone. These are new:
 | `REDIS_KEY_PREFIX` | `trade-imports-idm-stub:` | Prefix on every key. CDP gives each service its own |
 | `USE_SINGLE_INSTANCE_CACHE` | `true`, or `false` when `NODE_ENV` is `production` | One Redis instead of a cluster. Set `true` locally when running the production image |
 | `REDIS_TLS` | `false`, or `true` when `NODE_ENV` is `production` | Connect to Redis over TLS |
-| `OIDC_COOKIE_KEYS` | a fixed development key, and required when `NODE_ENV` is `production` | See below |
+| `OIDC_COOKIE_KEYS` | a fixed development key | See below |
 
 ### In CDP
 
@@ -146,12 +146,17 @@ test, which is skipped without it).
 ## Running more than one instance
 
 Every instance must hold the same signing key and cookie keys, and share one
-Redis. In CDP, set these as secrets in the portal:
+Redis. Against a Redis cluster (`USE_SINGLE_INSTANCE_CACHE` is `false`, as in
+CDP), the stub refuses to start unless both `SIGNING_KEY` and
+`OIDC_COOKIE_KEYS` are set. Against a single Redis (`compose.yml`, the
+workspace stack, the tests), either can be left unset: the stub then signs
+tokens with a key of its own, made at start-up, and cookies with a fixed
+development key. In CDP, set both as secrets in the portal:
 
 | Setting | What it holds |
 |---|---|
-| `SIGNING_KEY` | The RSA private key that signs tokens, as a Base64-encoded PKCS#8 PEM. Without it each instance signs with its own key, made at start-up, and a token one instance issued fails against the other's JWKS. Required in CDP |
-| `OIDC_COOKIE_KEYS` | Comma-separated secrets that sign oidc-provider's cookies. The first signs; all of them verify, so a new key goes first and an old one stays until its cookies expire. Required when `NODE_ENV` is `production`; elsewhere a fixed development key is used |
+| `SIGNING_KEY` | The RSA private key that signs tokens, as a Base64-encoded PKCS#8 PEM. Without a shared one, a token one instance issued fails against another's JWKS |
+| `OIDC_COOKIE_KEYS` | Comma-separated secrets that sign oidc-provider's cookies. The first signs; all of them verify, so a new key goes first and an old one stays until its cookies expire |
 
 To make a signing key:
 

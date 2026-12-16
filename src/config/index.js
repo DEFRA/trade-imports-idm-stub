@@ -57,20 +57,35 @@ const parseClientsFromEnv = () => {
   }
 }
 
+const useSingleInstanceCache = parseBooleanSetting('USE_SINGLE_INSTANCE_CACHE', process.env.USE_SINGLE_INSTANCE_CACHE, !isProduction)
+
+const refuseMissingSharedSettingOnCluster = (name) => {
+  if (!useSingleInstanceCache) {
+    throw new Error(`${name} is required when USE_SINGLE_INSTANCE_CACHE is false`)
+  }
+}
+
+const parseSigningKey = (value) => {
+  const signingKey = value?.trim()
+  if (signingKey) {
+    return signingKey
+  }
+  refuseMissingSharedSettingOnCluster('SIGNING_KEY')
+  return undefined
+}
+
 const parseCookieKeys = (value) => {
   const keys = (value ?? '').split(',').map((key) => key.trim()).filter(Boolean)
   if (keys.length > 0) {
     return keys
   }
-  if (isProduction) {
-    throw new Error('OIDC_COOKIE_KEYS is required when NODE_ENV is production')
-  }
+  refuseMissingSharedSettingOnCluster('OIDC_COOKIE_KEYS')
   return ['local-development-cookie-key']
 }
 
 const oidc = {
   issuer: process.env.OIDC_ISSUER || publicUrl,
-  signingKey: process.env.SIGNING_KEY,
+  signingKey: parseSigningKey(process.env.SIGNING_KEY),
   cookieKeys: parseCookieKeys(process.env.OIDC_COOKIE_KEYS),
   clients: parseClientsFromEnv(),
   // Defaults match the real Defra CIDM Azure AD B2C policy's session/token lifetimes, so
@@ -93,7 +108,7 @@ const redis = {
   username: process.env.REDIS_USERNAME || '',
   password: process.env.REDIS_PASSWORD || '',
   keyPrefix: process.env.REDIS_KEY_PREFIX || 'trade-imports-idm-stub:',
-  useSingleInstanceCache: parseBooleanSetting('USE_SINGLE_INSTANCE_CACHE', process.env.USE_SINGLE_INSTANCE_CACHE, !isProduction),
+  useSingleInstanceCache,
   useTLS: parseBooleanSetting('REDIS_TLS', process.env.REDIS_TLS, isProduction)
 }
 
