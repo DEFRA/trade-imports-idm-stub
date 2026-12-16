@@ -4,193 +4,42 @@
 [![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=DEFRA_trade-imports-idm-stub&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=DEFRA_trade-imports-idm-stub)
 [![Coverage](https://sonarcloud.io/api/project_badges/measure?project=DEFRA_trade-imports-idm-stub&metric=coverage)](https://sonarcloud.io/summary/new_code?id=DEFRA_trade-imports-idm-stub)
 
-Core delivery platform Node.js Frontend Template.
+A stub of Defra Customer Identity (IDM, also called CIDM), the Azure AD B2C
+sign-in service. It serves the OpenID Connect endpoints, the sign-in page and
+the token claims IDM does, so the trade imports services can sign users in
+without a live IDM. It is not an identity provider and must not be used in
+place of real security controls.
 
-- [Requirements](#requirements)
-  - [Node.js](#nodejs)
-- [Server-side Caching](#server-side-caching)
-- [Redis](#redis)
-- [Local Development](#local-development)
-  - [Setup](#setup)
-  - [Development](#development)
-  - [Production](#production)
-  - [Npm scripts](#npm-scripts)
-  - [Update dependencies](#update-dependencies)
-  - [Formatting](#formatting)
-    - [Windows prettier issue](#windows-prettier-issue)
-- [Docker](#docker)
-  - [Development image](#development-image)
-  - [Production image](#production-image)
-  - [Docker Compose](#docker-compose)
-  - [Dependabot](#dependabot)
-  - [SonarCloud](#sonarcloud)
-- [Licence](#licence)
-  - [About the licence](#about-the-licence)
+## Where it came from
 
-## Requirements
+This is a copy of the IDM team's stub,
+[DEFRA/customer-identity-performance-stub](https://github.com/DEFRA/customer-identity-performance-stub),
+at commit
+[`bd74cc0`](https://github.com/DEFRA/customer-identity-performance-stub/tree/bd74cc0dc333f4c5806fcd05dedd41a59fe488a3)
+on its `develop` branch, under the Open Government Licence. The repo itself
+was made from CDP's Node.js Frontend template.
 
-### Node.js
+For what the stub does (its endpoints, account model, claims, policies and
+Admin API), read the upstream README at that commit. This README covers only
+what differs.
 
-Please install Node Version Manager [nvm](https://github.com/creationix/nvm)
+### What this copy changes
 
-To use the correct version of Node.js for this application, via nvm:
+- The template's GitHub workflows, Sonar settings, Dockerfile shape and
+  licence are kept. The template's app code is not.
+- The upstream Docker Compose files, GitHub workflow, agent instructions and
+  changelog are not copied.
 
-```bash
-cd trade-imports-idm-stub
-nvm use
-```
+### Re-copying from upstream
 
-## Server-side Caching
+`src/`, `data/`, `scripts/`, `test/`, `public/` and `requests/` keep
+upstream's layout, so a newer upstream commit can be copied over them and the
+changes above reapplied:
 
-We use Catbox for server-side caching. By default the service will use CatboxRedis when deployed and CatboxMemory for
-local development.
-You can override the default behaviour by setting the `SESSION_CACHE_ENGINE` environment variable to either `redis` or
-`memory`.
-
-Please note: CatboxMemory (`memory`) is _not_ suitable for production use! The cache will not be shared between each
-instance of the service and it will not persist between restarts.
-
-## Redis
-
-Redis is an in-memory key-value store. Every instance of a service has access to the same Redis key-value store similar
-to how services might have a database (or MongoDB). All frontend services are given access to a namespaced prefixed that
-matches the service name. e.g. `my-service` will have access to everything in Redis that is prefixed with `my-service`.
-
-If your service does not require a session cache to be shared between instances or if you don't require Redis, you can
-disable setting `SESSION_CACHE_ENGINE=false` or changing the default value in `src/config/index.js`.
-
-## Proxy
-
-We are using forward-proxy which is set up by default. Services are automatically configured with the proxy environment variables when deployed.
-
-Node.js 24 uses these variables to route outbound HTTP(S) requests through the proxy:
-
-NODE_USE_ENV_PROXY=1
-HTTPS_PROXY=...
-NO_PROXY=...
-
-No additional proxy configuration is required in the service.
-
-## Local Development
-
-### Setup
-
-Install application dependencies:
-
-```bash
-npm install
-```
-
-### Git hooks
-
-Install git hooks (optional)
-
-```bash
-npm run git:hooks
-```
-
-### Development
-
-To run the application in `development` mode run:
-
-```bash
-npm run dev
-```
-
-### Production
-
-To mimic the application running in `production` mode locally run:
-
-```bash
-npm start
-```
-
-### Npm scripts
-
-All available Npm scripts can be seen in [package.json](./package.json)
-To view them in your command line run:
-
-```bash
-npm run
-```
-
-### Update dependencies
-
-To update dependencies use [npm-check-updates](https://github.com/raineorshine/npm-check-updates):
-
-> The following script is a good start. Check out all the options on
-> the [npm-check-updates](https://github.com/raineorshine/npm-check-updates)
-
-```bash
-ncu --interactive --format group
-```
-
-### Formatting
-
-#### Windows prettier issue
-
-If you are having issues with formatting of line breaks on Windows update your global git config by running:
-
-```bash
-git config --global core.autocrlf false
-```
-
-## Docker
-
-### Development image
-
-> [!TIP]
-> For Apple Silicon users, you may need to add `--platform linux/amd64` to the `docker run` command to ensure
-> compatibility fEx: `docker build --platform=linux/arm64 --no-cache --tag trade-imports-idm-stub`
-
-Build:
-
-```bash
-docker build --target development --no-cache --tag trade-imports-idm-stub:development .
-```
-
-Run:
-
-```bash
-docker run -p 3000:3000 trade-imports-idm-stub:development
-```
-
-### Production image
-
-Build:
-
-```bash
-docker build --no-cache --tag trade-imports-idm-stub .
-```
-
-Run:
-
-```bash
-docker run -p 3000:3000 trade-imports-idm-stub
-```
-
-### Docker Compose
-
-A local environment with:
-
-- Floci (replacing Localstack) for AWS services (S3, SQS)
-- Redis
-- MongoDB
-- This service.
-- A commented out backend example.
-
-```bash
-docker compose up --build -d
-```
-
-### Dependabot
-
-We have added an example dependabot configuration file to the repository. You can enable it by renaming
-the [.github/example.dependabot.yml](.github/example.dependabot.yml) to `.github/dependabot.yml`
-
-### SonarCloud
-
-Instructions for setting up SonarCloud can be found in [sonar-project.properties](./sonar-project.properties).
+1. Clone upstream and check out the new commit.
+2. Diff its `src/`, `test/`, `data/` and `scripts/` against `bd74cc0`'s, and
+   apply that diff here.
+3. Update the commit named in this section.
 
 ## Licence
 
@@ -201,11 +50,3 @@ THIS INFORMATION IS LICENSED UNDER THE CONDITIONS OF THE OPEN GOVERNMENT LICENCE
 The following attribution statement MUST be cited in your products and applications when using this information.
 
 > Contains public sector information licensed under the Open Government license v3
-
-### About the licence
-
-The Open Government Licence (OGL) was developed by the Controller of Her Majesty's Stationery Office (HMSO) to enable
-information providers in the public sector to license the use and re-use of their information under a common open
-licence.
-
-It is designed to encourage use and re-use of information freely and flexibly, with only a few conditions.
