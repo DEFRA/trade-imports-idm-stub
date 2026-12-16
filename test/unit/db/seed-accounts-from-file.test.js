@@ -1,10 +1,26 @@
 import assert from 'node:assert/strict'
-import { describe, it } from 'node:test'
+import { randomUUID } from 'node:crypto'
+import { after, before, describe, it } from 'node:test'
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
+import { createCache } from '../../../src/cache/cache.js'
 import { loadAccountsFromFile, seedAccountsFromFile } from '../../../src/db/seed-accounts-from-file.js'
+import { createAccountRepository } from '../../../src/repositories/account-repository.js'
+import { connectToRedis, startRedis } from '../../support/redis.js'
+
+let redisServer
+const redisClients = []
+
+before(async () => {
+  redisServer = await startRedis()
+})
+
+after(async () => {
+  await Promise.all(redisClients.map((client) => client.quit()))
+  await redisServer.stop()
+})
 
 async function withTempFile (content, fn) {
   const dir = mkdtempSync(path.join(tmpdir(), 'seed-accounts-'))
@@ -17,20 +33,15 @@ async function withTempFile (content, fn) {
   }
 }
 
-function fakeCollection (existingSubs = []) {
-  const upserted = []
-  return {
-    upserted,
-    async updateOne (filter, update, options) {
-      assert.equal(options.upsert, true)
-      assert.deepEqual(Object.keys(update), ['$setOnInsert'])
-      const alreadyExists = existingSubs.includes(filter.sub)
-      if (!alreadyExists) {
-        upserted.push(update.$setOnInsert)
-      }
-      return { upsertedCount: alreadyExists ? 0 : 1 }
-    }
-  }
+function createInstanceRepository (keyPrefix) {
+  const redis = connectToRedis(redisServer, keyPrefix)
+  redisClients.push(redis)
+  return createAccountRepository({ getRedisClient: () => redis, cache: createCache({ maxEntries: 20 }) })
+}
+
+function seedFileAccount (overrides = {}) {
+  const sub = randomUUID()
+  return { sub, email: `seed-${sub}@example.test`, contactId: randomUUID(), firstName: 'Seeded', ...overrides }
 }
 
 describe('loadAccountsFromFile', () => {
@@ -58,36 +69,46 @@ describe('loadAccountsFromFile', () => {
 })
 
 describe('seedAccountsFromFile', () => {
-  it('inserts accounts that do not already exist', async () => {
-    await withTempFile('[{"sub":"new-1"},{"sub":"new-2"}]', async (filePath) => {
-      const collection = fakeCollection([])
-      const fakeDb = { collection: () => collection }
+  it('adds accounts that do not already exist', async () => {
+    const repository = createInstanceRepository()
+    const accounts = [seedFileAccount(), seedFileAccount()]
 
-      const result = await seedAccountsFromFile(filePath, fakeDb)
+    await withTempFile(JSON.stringify(accounts), async (filePath) => {
+      const result = await seedAccountsFromFile(filePath, repository)
 
       assert.deepEqual(result, { inserted: 2, total: 2 })
-      assert.deepEqual(collection.upserted.map((a) => a.sub), ['new-1', 'new-2'])
+      assert.deepEqual((await repository.findAll()).map(({ sub }) => sub).sort(), accounts.map(({ sub }) => sub).sort())
     })
   })
 
-  it('leaves existing accounts untouched, only inserting new ones', async () => {
-    await withTempFile('[{"sub":"existing"},{"sub":"new"}]', async (filePath) => {
-      const collection = fakeCollection(['existing'])
-      const fakeDb = { collection: () => collection }
+  it('leaves an existing account untouched, only adding new ones', async () => {
+    const repository = createInstanceRepository()
+    const existing = await repository.create(seedFileAccount({ firstName: 'Changed through the Admin API' }))
+    const added = seedFileAccount()
 
-      const result = await seedAccountsFromFile(filePath, fakeDb)
+    await withTempFile(JSON.stringify([{ ...existing, firstName: 'Seeded' }, added]), async (filePath) => {
+      const result = await seedAccountsFromFile(filePath, repository)
 
       assert.deepEqual(result, { inserted: 1, total: 2 })
-      assert.deepEqual(collection.upserted.map((a) => a.sub), ['new'])
+      assert.deepEqual(await repository.findBySub(existing.sub), existing)
+      assert.equal((await repository.findBySub(added.sub)).firstName, 'Seeded')
     })
   })
 
-  it('only ever uses $setOnInsert, never $set, so existing documents cannot be modified', async () => {
-    await withTempFile('[{"sub":"a"}]', async (filePath) => {
-      const collection = fakeCollection([])
-      const fakeDb = { collection: () => collection }
+  it('adds each account once when two instances seed the same file at the same time', async () => {
+    const keyPrefix = `test-${randomUUID()}:`
+    const firstInstance = createInstanceRepository(keyPrefix)
+    const secondInstance = createInstanceRepository(keyPrefix)
+    const accounts = [seedFileAccount(), seedFileAccount(), seedFileAccount()]
 
-      await seedAccountsFromFile(filePath, fakeDb)
+    await withTempFile(JSON.stringify(accounts), async (filePath) => {
+      const [firstResult, secondResult] = await Promise.all([
+        seedAccountsFromFile(filePath, firstInstance),
+        seedAccountsFromFile(filePath, secondInstance)
+      ])
+
+      assert.equal(firstResult.inserted + secondResult.inserted, accounts.length)
+      assert.equal((await firstInstance.findAll()).length, accounts.length)
     })
   })
 })

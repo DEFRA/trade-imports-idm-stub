@@ -1,156 +1,134 @@
 import assert from 'node:assert/strict'
-import { describe, it, mock } from 'node:test'
+import { after, before, describe, it } from 'node:test'
+import { setTimeout as delay } from 'node:timers/promises'
 
 import { createCache } from '../../../src/cache/cache.js'
 import config from '../../../src/config/index.js'
 import { createAuthContextRepository } from '../../../src/repositories/auth-context-repository.js'
+import { connectToRedis, startRedis } from '../../support/redis.js'
 
-function createTestRepository ({
-  cache = createCache({ maxEntries: 10 }),
-  findOne = async () => null,
-  updateOne = async () => {},
-  ttlSeconds = 60
-} = {}) {
-  const collection = {
-    findOne: mock.fn(findOne),
-    updateOne: mock.fn(updateOne)
-  }
-  const db = { collection: mock.fn(() => collection) }
-  const getDb = mock.fn(async () => db)
-  const repository = createAuthContextRepository({ getDb, cache, ttlSeconds })
+let redisServer
+const redisClients = []
 
-  return { repository, cache, collection, getDb }
+before(async () => {
+  redisServer = await startRedis()
+})
+
+after(async () => {
+  await Promise.all(redisClients.map((client) => client.quit()))
+  await redisServer.stop()
+})
+
+function createTestRepository ({ cache = createCache({ maxEntries: 10 }), ttlSeconds = 60 } = {}) {
+  const redis = connectToRedis(redisServer)
+  redisClients.push(redis)
+  const repository = createAuthContextRepository({ getRedisClient: () => redis, cache, ttlSeconds })
+  return { repository, redis }
 }
 
-describe('auth context repository cache', () => {
-  it('uses the configured cache capacity', async () => {
-    const originalMaxEntries = config.authContextCache.maxEntries
-    config.authContextCache.maxEntries = 1
-    const findOne = mock.fn(async (_query) => ({ createdAt: new Date() }))
-    const collection = { findOne }
-    const getDb = async () => ({ collection: () => collection })
+describe('auth context repository', () => {
+  it('returns the serviceId and relationshipId saved for a grant', async () => {
+    const { repository } = createTestRepository()
 
-    try {
-      const repository = createAuthContextRepository({ getDb })
+    await repository.save('grant-1', { serviceId: 'service-1', relationshipId: 'relationship-1' })
 
-      await repository.findByGrantId('grant-1')
-      await repository.findByGrantId('grant-2')
-      await repository.findByGrantId('grant-1')
-
-      assert.equal(findOne.mock.calls.length, 3)
-    } finally {
-      config.authContextCache.maxEntries = originalMaxEntries
-    }
+    const context = await repository.findByGrantId('grant-1')
+    assert.equal(context.serviceId, 'service-1')
+    assert.equal(context.relationshipId, 'relationship-1')
+    assert.ok(context.createdAt instanceof Date)
   })
 
-  it('caches an existing context by grant ID', async () => {
-    const context = { _id: 'grant-1', serviceId: 'service-1', createdAt: new Date() }
-    const { repository, collection, getDb } = createTestRepository({
-      findOne: async () => context
-    })
+  it('leaves out a field that was not requested', async () => {
+    const { repository } = createTestRepository()
 
-    assert.equal(await repository.findByGrantId('grant-1'), context)
-    assert.equal(await repository.findByGrantId('grant-1'), context)
-    assert.equal(collection.findOne.mock.calls.length, 1)
-    assert.equal(getDb.mock.calls.length, 1)
-    assert.deepEqual(collection.findOne.mock.calls[0].arguments, [{ _id: 'grant-1' }])
+    await repository.save('grant-1', { serviceId: 'service-1' })
+
+    assert.equal(Object.hasOwn(await repository.findByGrantId('grant-1'), 'relationshipId'), false)
   })
 
-  it('does not cache missing contexts', async () => {
-    const { repository, collection } = createTestRepository()
+  it('returns null for a grant with no saved context', async () => {
+    const { repository } = createTestRepository()
 
     assert.equal(await repository.findByGrantId('missing-grant'), null)
-    assert.equal(await repository.findByGrantId('missing-grant'), null)
-    assert.equal(collection.findOne.mock.calls.length, 2)
   })
 
-  it('clears cached contexts so subsequent lookups read from MongoDB', async () => {
-    const context = { _id: 'grant-1', serviceId: 'service-1', createdAt: new Date() }
-    const { repository, collection } = createTestRepository({
-      findOne: async () => context
-    })
+  it('lets Redis expire a context with its grant', async () => {
+    const { repository, redis } = createTestRepository({ ttlSeconds: 1 })
 
-    assert.equal(await repository.findByGrantId('grant-1'), context)
+    await repository.save('grant-1', { serviceId: 'service-1' })
+
+    assert.ok(await redis.ttl('authContext:grant-1') > 0)
+    await delay(1500)
+    assert.equal(await repository.findByGrantId('grant-1'), null)
+  })
+
+  it('keeps a cached context no longer than its grant lives', async () => {
+    const { repository, redis } = createTestRepository({ ttlSeconds: 1 })
+    await repository.save('grant-1', { serviceId: 'service-1' })
+    assert.equal((await repository.findByGrantId('grant-1')).serviceId, 'service-1')
+
+    await redis.del('authContext:grant-1')
+
+    assert.equal((await repository.findByGrantId('grant-1')).serviceId, 'service-1')
+    await delay(1100)
+    assert.equal(await repository.findByGrantId('grant-1'), null)
+  })
+
+  it('answers a repeated lookup from its cache until the cache is cleared', async () => {
+    const { repository, redis } = createTestRepository()
+    await repository.save('grant-1', { serviceId: 'service-1' })
+    await repository.findByGrantId('grant-1')
+
+    await redis.del('authContext:grant-1')
+
+    assert.equal((await repository.findByGrantId('grant-1')).serviceId, 'service-1')
     repository.clearCache()
-    assert.equal(await repository.findByGrantId('grant-1'), context)
-
-    assert.equal(collection.findOne.mock.calls.length, 2)
+    assert.equal(await repository.findByGrantId('grant-1'), null)
   })
 
-  it('does not cache contexts without a valid unexpired creation time', async () => {
-    const expiredContext = {
-      _id: 'expired-grant',
-      serviceId: 'service-1',
-      createdAt: new Date(Date.now() - 61_000)
-    }
-    const { repository, collection } = createTestRepository({
-      findOne: async () => expiredContext
-    })
-
-    assert.equal(await repository.findByGrantId('expired-grant'), expiredContext)
-    assert.equal(await repository.findByGrantId('expired-grant'), expiredContext)
-    assert.equal(collection.findOne.mock.calls.length, 2)
-  })
-
-  it('invalidates only the saved grant after a successful write', async () => {
-    const cache = createCache({ maxEntries: 10 })
-    const oldContext = { _id: 'grant-1', serviceId: 'old', createdAt: new Date() }
-    const newContext = { _id: 'grant-1', serviceId: 'new', createdAt: new Date() }
-    cache.set('grant-1', oldContext)
-    const otherContext = { _id: 'grant-2', serviceId: 'other', createdAt: new Date() }
-    cache.set('grant-2', otherContext)
-    const { repository, collection } = createTestRepository({
-      cache,
-      findOne: async () => newContext
-    })
+  it('returns a newly saved context in place of the cached one', async () => {
+    const { repository } = createTestRepository()
+    await repository.save('grant-1', { serviceId: 'old' })
+    await repository.findByGrantId('grant-1')
 
     await repository.save('grant-1', { serviceId: 'new' })
 
-    assert.equal(await repository.findByGrantId('grant-1'), newContext)
-    assert.equal(await repository.findByGrantId('grant-2'), otherContext)
-    assert.equal(collection.findOne.mock.calls.length, 1)
-    assert.deepEqual(collection.updateOne.mock.calls[0].arguments[0], { _id: 'grant-1' })
-    assert.equal(collection.updateOne.mock.calls[0].arguments[1].$set.serviceId, 'new')
-    assert.equal('relationshipId' in collection.updateOne.mock.calls[0].arguments[1].$set, false)
+    assert.equal((await repository.findByGrantId('grant-1')).serviceId, 'new')
   })
 
   it('keeps the cached context when saving fails', async () => {
-    const context = { _id: 'grant-1', serviceId: 'cached', createdAt: new Date() }
     const cache = createCache({ maxEntries: 10 })
-    cache.set('grant-1', context)
-    const { repository, collection } = createTestRepository({
-      cache,
-      updateOne: async () => {
+    const cachedContext = { serviceId: 'cached', createdAt: new Date() }
+    cache.set('grant-1', cachedContext)
+    const failingRedis = {
+      async set () {
         throw new Error('write failed')
       }
-    })
+    }
+    const repository = createAuthContextRepository({ getRedisClient: () => failingRedis, cache, ttlSeconds: 60 })
 
     await assert.rejects(repository.save('grant-1', { serviceId: 'new' }), /write failed/)
-    assert.equal(await repository.findByGrantId('grant-1'), context)
-    assert.equal(collection.findOne.mock.calls.length, 0)
+    assert.equal(await repository.findByGrantId('grant-1'), cachedContext)
   })
 
-  it('bounds the cache entry lifetime by the context grant lifetime', async () => {
-    const createdAt = new Date(Date.now() - 5_000)
-    const context = { _id: 'grant-1', createdAt }
-    const cache = createCache({ maxEntries: 10 })
-    const set = cache.set
-    let setCall
-    cache.set = (...args) => {
-      setCall = args
-      return set(...args)
+  it('uses the configured cache capacity', async () => {
+    const originalMaxEntries = config.authContextCache.maxEntries
+    config.authContextCache.maxEntries = 1
+    const redis = connectToRedis(redisServer)
+    redisClients.push(redis)
+
+    try {
+      const repository = createAuthContextRepository({ getRedisClient: () => redis })
+      await repository.save('grant-1', { serviceId: 'service-1' })
+      await repository.save('grant-2', { serviceId: 'service-2' })
+      await repository.findByGrantId('grant-1')
+      await repository.findByGrantId('grant-2')
+
+      await redis.del('authContext:grant-1', 'authContext:grant-2')
+
+      assert.equal(await repository.findByGrantId('grant-1'), null)
+    } finally {
+      config.authContextCache.maxEntries = originalMaxEntries
     }
-    const { repository } = createTestRepository({
-      cache,
-      findOne: async () => context,
-      ttlSeconds: 60
-    })
-
-    await repository.findByGrantId('grant-1')
-
-    assert.equal(setCall[0], 'grant-1')
-    assert.equal(setCall[1], context)
-    assert.ok(setCall[2].ttlMs > 0)
-    assert.ok(setCall[2].ttlMs <= 55_000)
   })
 })

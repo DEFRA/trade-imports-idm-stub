@@ -3,6 +3,13 @@ import test from 'node:test'
 
 const baseUrl = process.env.TEST_BASE_URL || 'http://localhost:3000'
 
+test('GET /health returns the platform health check response', async () => {
+  const response = await fetch(`${baseUrl}/health`)
+
+  assert.equal(response.status, 200)
+  assert.deepEqual(await response.json(), { message: 'success' })
+})
+
 test('GET /health/live returns alive status', async () => {
   const response = await fetch(`${baseUrl}/health/live`)
 

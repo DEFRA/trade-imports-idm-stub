@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
 import test from 'node:test'
 
+import { cookieHeader, decodeJwt, generateCodeChallenge, generateCodeVerifier, updateCookies } from './support/oidc-client.js'
+
 const baseUrl = process.env.TEST_BASE_URL || 'http://localhost:3000'
 const adminApiKey = process.env.ADMIN_API_KEY || 'integration-test-admin-key'
 const clientId = process.env.CLIENT_ID || 'integration-test-client'
@@ -12,30 +14,6 @@ const username = process.env.TEST_USERNAME || 'alice.standard@example.com'
 const policy = 'b2c_1a_signupsignin'
 // must be a GUID - matches the seeded alice.standard account's Finance Officer role
 const serviceId = 'b6f7b9be-4b3e-4b1a-9c3a-111111111111'
-
-function generateCodeVerifier () {
-  return crypto.randomBytes(32).toString('base64url')
-}
-
-function generateCodeChallenge (verifier) {
-  return crypto.createHash('sha256').update(verifier).digest('base64url')
-}
-
-function decodeJwt (token) {
-  const [, payload] = token.split('.')
-  return JSON.parse(Buffer.from(payload, 'base64url').toString('utf-8'))
-}
-
-function updateCookies (jar, response) {
-  for (const cookie of response.headers.getSetCookie()) {
-    const [name, value] = cookie.split(';')[0].split('=')
-    jar.set(name, value)
-  }
-}
-
-function cookieHeader (jar) {
-  return [...jar].map(([name, value]) => `${name}=${value}`).join('; ')
-}
 
 async function fetchMetadata () {
   const response = await fetch(`${baseUrl}/${policy}/.well-known/openid-configuration`)

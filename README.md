@@ -45,6 +45,13 @@ what differs.
 - The Dockerfile follows the template's (`defradigital/node`, a `production`
   target, port 3000, `curl` for CDP), keeping upstream's `INCLUDE_DEV_DATA`
   build argument. `compose.yml` runs Redis and the stub.
+- Tests that faked MongoDB run against Redis in a container, and the
+  integration tests start two instances themselves rather than using Docker
+  Compose. The sign-in helpers in `test/integration/auth-code-flow.test.js`
+  moved to `test/integration/support/oidc-client.js` so the two-instance test
+  shares them.
+- Prettier is not used: upstream's `neostandard` ESLint rules format the code,
+  and `npm run lint:fix` applies them.
 
 ### Re-copying from upstream
 
@@ -109,6 +116,30 @@ and gives up after 4 seconds.
 
 The stub makes no outbound calls of its own, so it does not use the
 template's outbound proxy or CA trust store set-up.
+
+## Tests
+
+```sh
+npm run lint
+npm test
+```
+
+`npm test` needs Docker. It runs:
+
+- `npm run test:unit`: upstream's unit tests with Node's test runner, writing
+  coverage to `coverage/lcov.info` for Sonar. The Redis adapter and the
+  repositories run against a real Redis that
+  [Testcontainers](https://node.testcontainers.org/) starts, so Redis expiry,
+  `SET NX` and consumption are what is tested, not a stand-in for them.
+- `npm run test:integration:local`: starts a Redis and two stub instances on
+  ports 3300 and 3301 that share it, one signing key and one cookie key, then
+  runs upstream's HTTP tests against the first. `multi-instance.test.js` moves
+  a sign-in between the two at every request and checks the tokens against
+  each instance's JWKS.
+
+`npm run test:integration` runs the HTTP tests against a stub you have already
+started, at `TEST_BASE_URL` (and `TEST_SECOND_BASE_URL` for the two-instance
+test, which is skipped without it).
 
 ## Running more than one instance
 
