@@ -52,12 +52,14 @@ what differs.
   shares them.
 - Prettier is not used: upstream's `neostandard` ESLint rules format the code,
   and `npm run lint:fix` applies them.
+- `public/assets` is not committed. `npm run build` makes it from
+  `govuk-frontend` and `src/assets/sass`, and the image runs the build.
 
 ### Re-copying from upstream
 
-`src/`, `data/`, `scripts/`, `test/`, `public/` and `requests/` keep
-upstream's layout, so a newer upstream commit can be copied over them and the
-changes above reapplied:
+`src/`, `data/`, `scripts/`, `test/` and `requests/` keep upstream's layout,
+so a newer upstream commit can be copied over them and the changes above
+reapplied:
 
 1. Clone upstream and check out the new commit.
 2. Diff its `src/`, `test/`, `data/` and `scripts/` against `bd74cc0`'s, and

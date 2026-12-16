@@ -25,7 +25,6 @@ EXPOSE ${PORT} ${PORT_DEBUG}
 COPY --chown=node:node --chmod=755 package*.json ./
 RUN npm install --ignore-scripts
 COPY --chown=node:node --chmod=755 src/ ./src/
-COPY --chown=node:node --chmod=755 public/ ./public/
 COPY --from=final-data --chown=node:node /tmp/data/ ./data/
 RUN npm run build
 
