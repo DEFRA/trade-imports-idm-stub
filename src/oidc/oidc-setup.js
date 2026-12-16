@@ -3,7 +3,7 @@ import * as oidc from 'oidc-provider'
 import config from '../config/index.js'
 import { buildJwks } from './jwks-setup.js'
 import { filterDiscoveryMetadata } from './metadata.js'
-import { MongoAdapter } from './mongodb-adapter.js'
+import { RedisAdapter } from './redis-adapter.js'
 import { renderView } from './render.js'
 import { redirectUnregisteredRedirectUri } from './redirect-uri-validation.js'
 import { requireIdTokenHintForPostLogoutRedirect } from './end-session-redirect-gate.js'
@@ -19,7 +19,7 @@ import { refreshTokenTtl } from './refresh-token-ttl.js'
 const guidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export const providerConfiguration = {
-  adapter: MongoAdapter,
+  adapter: RedisAdapter,
   clients: config.oidc.clients,
   clientDefaults: {
     grant_types: ['authorization_code', 'refresh_token']

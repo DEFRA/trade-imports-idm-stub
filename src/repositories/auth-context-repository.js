@@ -7,30 +7,27 @@
 
 import { createCache } from '../cache/cache.js'
 import config from '../config/index.js'
-import { getDb } from '../db/client.js'
+import { getRedisClient } from '../db/client.js'
 
-const COLLECTION_NAME = 'authContexts'
+function authContextKeyFor (grantId) {
+  return `authContext:${grantId}`
+}
 
 /**
  * Create an auth context repository
  * @param {object} [options]
- * @param {Function} [options.getDb]
+ * @param {Function} [options.getRedisClient]
  * @param {object} [options.cache]
  * @param {number} [options.ttlSeconds]
  * @returns {object}
  */
 export function createAuthContextRepository ({
-  getDb: getDatabase = getDb,
+  getRedisClient: getRedis = getRedisClient,
   cache = createCache({ maxEntries: config.authContextCache.maxEntries }),
   ttlSeconds = config.oidc.ttl.refreshTokenSeconds
 } = {}) {
-  async function getCollection () {
-    const db = await getDatabase()
-    return db.collection(COLLECTION_NAME)
-  }
-
   /**
-   * Save the serviceId/relationshipId requested for a grant
+   * Save the serviceId/relationshipId requested for a grant, expiring with the grant
    * @param {string} grantId
    * @param {object} context
    * @param {string} [context.serviceId]
@@ -38,18 +35,8 @@ export function createAuthContextRepository ({
    * @returns {Promise<void>}
    */
   async function save (grantId, { serviceId, relationshipId } = {}) {
-    const collection = await getCollection()
-    // omit absent fields entirely - the mongodb driver serializes `undefined` values as BSON
-    // null, which would make findByGrantId's result fail the `=== undefined` check downstream
-    const fields = { createdAt: new Date() }
-    if (serviceId !== undefined) fields.serviceId = serviceId
-    if (relationshipId !== undefined) fields.relationshipId = relationshipId
-
-    await collection.updateOne(
-      { _id: grantId },
-      { $set: fields },
-      { upsert: true }
-    )
+    const context = { serviceId, relationshipId, createdAt: new Date().toISOString() }
+    await getRedis().set(authContextKeyFor(grantId), JSON.stringify(context), 'EX', ttlSeconds)
     cache.delete(grantId)
   }
 
@@ -64,13 +51,16 @@ export function createAuthContextRepository ({
       return cachedContext
     }
 
-    const collection = await getCollection()
-    const context = await collection.findOne({ _id: grantId })
-    if (context?.createdAt instanceof Date) {
-      const remainingTtlMs = context.createdAt.getTime() + (ttlSeconds * 1000) - Date.now()
-      if (Number.isFinite(remainingTtlMs) && remainingTtlMs > 0) {
-        cache.set(grantId, context, { ttlMs: remainingTtlMs })
-      }
+    const value = await getRedis().get(authContextKeyFor(grantId))
+    if (!value) {
+      return null
+    }
+
+    const storedContext = JSON.parse(value)
+    const context = { ...storedContext, createdAt: new Date(storedContext.createdAt) }
+    const remainingTtlMs = context.createdAt.getTime() + (ttlSeconds * 1000) - Date.now()
+    if (Number.isFinite(remainingTtlMs) && remainingTtlMs > 0) {
+      cache.set(grantId, context, { ttlMs: remainingTtlMs })
     }
     return context
   }

@@ -7,7 +7,6 @@ import config from './config/index.js'
 import { registerPlugins } from './plugins/index.js'
 import routes from './routes/index.js'
 import { connect, disconnect } from './db/index.js'
-import { ensureOidcIndexes, ensureAccountIndexes } from './oidc/ensure-indexes.js'
 import { seedAccountsFromFile } from './db/seed-accounts-from-file.js'
 import logger from './logging/logger.js'
 import { assertAdminApiKeyConfigured } from './admin/auth.js'
@@ -19,16 +18,13 @@ const server = Hapi.server({
   host: config.host
 })
 
-// Connect to MongoDB on startup
 await connect()
-await ensureOidcIndexes()
-await ensureAccountIndexes()
 
 if (config.seedFilePath) {
   try {
     await seedAccountsFromFile(config.seedFilePath)
   } catch (error) {
-    logger.error(`Failed to seed accounts from file "${config.seedFilePath}". App will continue to boot. Error: ${error}`)
+    logger.error({ err: error }, `Failed to seed accounts from file "${config.seedFilePath}". App will continue to boot.`)
   }
 }
 

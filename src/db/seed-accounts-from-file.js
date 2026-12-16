@@ -1,10 +1,10 @@
 /**
- * Startup seed file loader - inserts accounts from a JSON file into the accounts collection
- * without overwriting anything already there (per-account upsert keyed by sub, insert-only).
+ * Startup seed file loader - adds accounts from a JSON file without overwriting anything
+ * already there (insert-only, keyed by sub).
  */
 
 import { readFileSync } from 'node:fs'
-import { getDb } from './client.js'
+import accountRepository from '../repositories/account-repository.js'
 import logger from '../logging/logger.js'
 
 /**
@@ -34,25 +34,18 @@ export function loadAccountsFromFile (path) {
 }
 
 /**
- * Inserts any accounts from the file that don't already exist (matched by sub). Existing
- * accounts are left completely untouched - $setOnInsert only ever applies on insert.
+ * Adds any accounts from the file whose sub is not already taken. Existing accounts are left
+ * untouched, so instances seeding the same file at once add each account once between them.
  * @param {string} path
- * @param {import('mongodb').Db} [db] - Database instance, injectable for testing
+ * @param {object} [repository] - Account repository, injectable for testing
  * @returns {Promise<{ inserted: number, total: number }>}
  */
-export async function seedAccountsFromFile (path, db) {
-  db ??= await getDb()
+export async function seedAccountsFromFile (path, repository = accountRepository) {
   const accounts = loadAccountsFromFile(path)
-  const collection = db.collection('accounts')
 
   let inserted = 0
   for (const account of accounts) {
-    const result = await collection.updateOne(
-      { sub: account.sub },
-      { $setOnInsert: { ...account, createdAt: new Date(), updatedAt: new Date() } },
-      { upsert: true }
-    )
-    if (result.upsertedCount > 0) {
+    if (await repository.createIfMissing(account)) {
       inserted += 1
     }
   }

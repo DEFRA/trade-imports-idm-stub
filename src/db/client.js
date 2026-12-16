@@ -1,43 +1,66 @@
 /**
- * MongoDB client singleton
- * Provides a single persistent connection to MongoDB for the app lifetime
+ * Redis client singleton
+ * Provides a single persistent connection to Redis for the app lifetime
  */
 
-import { MongoClient } from 'mongodb'
+import { Cluster, Redis } from 'ioredis'
 import config from '../config/index.js'
+import logger from '../logging/logger.js'
 
-let mongoClient = null
-let database = null
+const db = 0
+
+let redisClient = null
 
 /**
- * Get or create the MongoDB database instance
- * @returns {Promise<Db>} MongoDB database instance
+ * Build a Redis client: a single instance locally, a cluster with credentials and TLS in CDP
+ * @param {object} redisConfig - The redis section of the app config
+ * @returns {Redis|Cluster}
  */
-export async function getDb () {
-  if (database) {
-    return database
-  }
+export function buildRedisClient (redisConfig) {
+  const { host, port, keyPrefix } = redisConfig
+  const credentials = redisConfig.username === ''
+    ? {}
+    : { username: redisConfig.username, password: redisConfig.password }
+  const tls = redisConfig.useTLS ? { tls: {} } : {}
 
-  if (!mongoClient) {
-    mongoClient = new MongoClient(config.db.url, {
-      connectTimeoutMS: config.db.timeout,
-      serverSelectionTimeoutMS: config.db.timeout
+  const client = redisConfig.useSingleInstanceCache
+    ? new Redis({ port, host, db, keyPrefix, enableReadyCheck: false, ...credentials, ...tls })
+    : new Cluster([{ host, port }], {
+      keyPrefix,
+      slotsRefreshTimeout: 10000,
+      dnsLookup: (address, callback) => callback(null, address),
+      redisOptions: { db, enableReadyCheck: false, ...credentials, ...tls }
     })
-  }
 
-  database = mongoClient.db(config.db.name)
-  return database
+  client.on('connect', () => {
+    logger.info('Connected to Redis server')
+  })
+
+  client.on('error', (error) => {
+    logger.error({ err: error }, 'Redis connection error')
+  })
+
+  return client
 }
 
 /**
- * Get the underlying MongoClient instance
- * @returns {MongoClient|null} MongoDB client or null if not connected
+ * Get or create the app's Redis client
+ * @returns {Redis|Cluster}
+ */
+export function getRedisClient () {
+  redisClient ??= buildRedisClient(config.redis)
+  return redisClient
+}
+
+/**
+ * Get the Redis client if one has been created
+ * @returns {Redis|Cluster|null}
  */
 export function getClient () {
-  return mongoClient
+  return redisClient
 }
 
 export default {
-  getDb,
+  getRedisClient,
   getClient
 }

@@ -3,37 +3,63 @@
  * CRUD operations for accounts (data access layer)
  */
 
-import { ObjectId } from 'mongodb'
+import { randomBytes } from 'node:crypto'
 import { createCache } from '../cache/cache.js'
 import config from '../config/index.js'
-import { getDb } from '../db/client.js'
+import { getRedisClient } from '../db/client.js'
 
-const COLLECTION_NAME = 'accounts'
+const ACCOUNT_SUBS_KEY = 'accounts'
 
-// Shared with the email index's collation in ensure-indexes.js - a query's collation must
-// match an index's collation exactly for MongoDB to use that index for it
-export const caseInsensitiveCollation = { locale: 'en', strength: 2 }
+const duplicateKeyErrorCode = 11000
+
+const lowerCase = (value) => value.toLowerCase()
+const unchanged = (value) => value
+
+const indexedFields = [
+  { field: 'email', unique: true, normalize: lowerCase },
+  { field: 'contactId', unique: true, normalize: unchanged },
+  { field: 'uniqueReference', unique: true, normalize: unchanged },
+  { field: 'crn', unique: false, normalize: lowerCase }
+]
+
+export class DuplicateAccountError extends Error {
+  constructor (field) {
+    super(`An account with this ${field} already exists`)
+    this.name = 'DuplicateAccountError'
+    this.code = duplicateKeyErrorCode
+  }
+}
+
+function accountKeyFor (sub) {
+  return `account:${sub}`
+}
+
+function indexKeyFor (field, value) {
+  const { normalize } = indexedFields.find((indexed) => indexed.field === field)
+  return `account-${field}:${normalize(String(value))}`
+}
+
+function indexEntriesOf (account) {
+  return indexedFields
+    .filter(({ field }) => account?.[field] !== undefined && account?.[field] !== null)
+    .map(({ field, unique }) => ({ field, unique, key: indexKeyFor(field, account[field]) }))
+}
+
+function newAccountId () {
+  return randomBytes(12).toString('hex')
+}
 
 /**
  * Create an account repository
  * @param {object} [options]
- * @param {Function} [options.getDb] - Database getter, injectable for testing
+ * @param {Function} [options.getRedisClient] - Redis client getter, injectable for testing
  * @param {object} [options.cache] - Cache instance, injectable for testing
  * @returns {object}
  */
 export function createAccountRepository ({
-  getDb: getDatabase = getDb,
+  getRedisClient: getRedis = getRedisClient,
   cache = createCache({ maxEntries: config.accountCache.maxEntries })
 } = {}) {
-  /**
-   * Get or create the accounts collection
-   * @returns {Promise<Collection>}
-   */
-  async function getCollection () {
-    const db = await getDatabase()
-    return db.collection(COLLECTION_NAME)
-  }
-
   function accountCacheKey (id) {
     return `account:${id}`
   }
@@ -43,11 +69,11 @@ export function createAccountRepository ({
   }
 
   function cacheAccount (account, lookupKey) {
-    if (!(account?._id instanceof ObjectId)) {
+    if (typeof account?._id !== 'string') {
       return
     }
 
-    const id = account._id.toHexString()
+    const id = account._id
     const options = { ttlMs: config.accountCache.ttlMs }
     cache.set(accountCacheKey(id), account, options)
 
@@ -63,9 +89,8 @@ export function createAccountRepository ({
   }
 
   function invalidateAccount (id) {
-    const objectId = typeof id === 'string' ? new ObjectId(id) : id
-    if (objectId instanceof ObjectId) {
-      cache.delete(accountCacheKey(objectId.toHexString()))
+    if (typeof id === 'string') {
+      cache.delete(accountCacheKey(id))
     }
   }
 
@@ -80,6 +105,11 @@ export function createAccountRepository ({
     if (typeof account?.crn === 'string') {
       cache.delete(lookupCacheKey('login', account.crn))
     }
+  }
+
+  function invalidateCachedAccount (account) {
+    invalidateAccount(account?._id)
+    invalidateAccountLookups(account)
   }
 
   async function findCachedAccountByLookup (key, find) {
@@ -100,97 +130,115 @@ export function createAccountRepository ({
     return account
   }
 
+  async function readAccount (sub) {
+    const value = await getRedis().get(accountKeyFor(sub))
+    return value ? JSON.parse(value) : null
+  }
+
+  async function readAccountByIndex (field, value) {
+    const sub = await getRedis().get(indexKeyFor(field, value))
+    return sub ? readAccount(sub) : null
+  }
+
+  async function releaseIndexKeys (sub, keys) {
+    const redis = getRedis()
+    for (const key of keys) {
+      if (await redis.get(key) === sub) {
+        await redis.del(key)
+      }
+    }
+  }
+
+  async function claimUniqueIndexKeys (sub, entries) {
+    const redis = getRedis()
+    const claimedKeys = []
+    for (const { field, key } of entries.filter(({ unique }) => unique)) {
+      if (await redis.set(key, sub, 'NX') === 'OK') {
+        claimedKeys.push(key)
+      } else if (await redis.get(key) !== sub) {
+        await releaseIndexKeys(sub, claimedKeys)
+        throw new DuplicateAccountError(field)
+      }
+    }
+  }
+
+  async function writeSharedIndexKeys (sub, entries) {
+    const redis = getRedis()
+    for (const { key } of entries.filter(({ unique }) => !unique)) {
+      await redis.set(key, sub)
+    }
+  }
+
+  async function writeAccount (existingAccount, account) {
+    const redis = getRedis()
+    const entries = indexEntriesOf(account)
+    await claimUniqueIndexKeys(account.sub, entries)
+    await redis.set(accountKeyFor(account.sub), JSON.stringify(account))
+    await writeSharedIndexKeys(account.sub, entries)
+    await redis.sadd(ACCOUNT_SUBS_KEY, account.sub)
+
+    const keptKeys = new Set(entries.map(({ key }) => key))
+    const staleKeys = indexEntriesOf(existingAccount).map(({ key }) => key).filter((key) => !keptKeys.has(key))
+    await releaseIndexKeys(account.sub, staleKeys)
+  }
+
+  async function insertAccount (account) {
+    const redis = getRedis()
+    const now = new Date().toISOString()
+    const document = { ...account, _id: newAccountId(), createdAt: now, updatedAt: now }
+    const accountKey = accountKeyFor(document.sub)
+
+    if (await redis.set(accountKey, JSON.stringify(document), 'NX') !== 'OK') {
+      return null
+    }
+
+    const entries = indexEntriesOf(document)
+    try {
+      await claimUniqueIndexKeys(document.sub, entries)
+    } catch (error) {
+      await redis.del(accountKey)
+      throw error
+    }
+    await writeSharedIndexKeys(document.sub, entries)
+    await redis.sadd(ACCOUNT_SUBS_KEY, document.sub)
+    invalidateAccountLookups(document)
+    return document
+  }
+
   /**
    * Create a new account
    * @param {object} account - Account data
    * @returns {Promise<object>} Created account with _id
+   * @throws {DuplicateAccountError} When the sub, email, contactId or uniqueReference is taken
    */
   async function create (account) {
-    const collection = await getCollection()
-    const document = {
-      ...account,
-      createdAt: new Date(),
-      updatedAt: new Date()
+    const created = await insertAccount(account)
+    if (!created) {
+      throw new DuplicateAccountError('sub')
     }
-    const result = await collection.insertOne(document)
-    invalidateAccountLookups(document)
-    return { ...document, _id: result.insertedId }
+    return created
   }
 
   /**
-   * Find account by ID
-   * @param {string|ObjectId} id - Account ID
-   * @returns {Promise<object|null>} Account or null if not found
+   * Create an account unless one with its sub already exists
+   * @param {object} account - Account data
+   * @returns {Promise<object|null>} Created account, or null when the sub was already taken
+   * @throws {DuplicateAccountError} When the email, contactId or uniqueReference is taken
    */
-  async function findById (id) {
-    const objectId = typeof id === 'string' ? new ObjectId(id) : id
-
-    if (!(objectId instanceof ObjectId)) {
-      const collection = await getCollection()
-      return collection.findOne({ _id: objectId })
-    }
-
-    const key = accountCacheKey(objectId.toHexString())
-    const cachedAccount = cache.get(key)
-    if (cachedAccount !== undefined) {
-      return cachedAccount
-    }
-
-    const collection = await getCollection()
-    const account = await collection.findOne({ _id: objectId })
-    if (account) {
-      cacheAccount(account)
-    }
-    return account
+  async function createIfMissing (account) {
+    return insertAccount(account)
   }
 
   /**
-   * Find all accounts
+   * Find all accounts, oldest first
    * @returns {Promise<array>} Array of accounts
    */
   async function findAll () {
-    const collection = await getCollection()
-    return collection.find({}).toArray()
-  }
-
-  /**
-   * Update an account
-   * @param {string|ObjectId} id - Account ID
-   * @param {object} updates - Fields to update
-   * @returns {Promise<object>} Updated account
-   */
-  async function update (id, updates) {
-    const collection = await getCollection()
-    const objectId = typeof id === 'string' ? new ObjectId(id) : id
-    const existingAccount = await collection.findOne({ _id: objectId })
-    const updatedAccount = await collection.findOneAndUpdate(
-      { _id: objectId },
-      { $set: { ...updates, updatedAt: new Date() } },
-      { returnDocument: 'after' }
-    )
-    if (updatedAccount) {
-      invalidateAccount(objectId)
-      invalidateAccountLookups(existingAccount)
-      invalidateAccountLookups(updatedAccount)
-    }
-    return updatedAccount
-  }
-
-  /**
-   * Delete an account
-   * @param {string|ObjectId} id - Account ID
-   * @returns {Promise<boolean>} True if the account was deleted
-   */
-  async function deleteById (id) {
-    const collection = await getCollection()
-    const objectId = typeof id === 'string' ? new ObjectId(id) : id
-    const existingAccount = await collection.findOne({ _id: objectId })
-    const result = await collection.deleteOne({ _id: objectId })
-    if (result.deletedCount > 0) {
-      invalidateAccount(objectId)
-      invalidateAccountLookups(existingAccount)
-    }
-    return result.deletedCount > 0
+    const subs = await getRedis().smembers(ACCOUNT_SUBS_KEY)
+    const accounts = await Promise.all(subs.map(readAccount))
+    return accounts
+      .filter(Boolean)
+      .sort((first, second) => first.createdAt.localeCompare(second.createdAt) || first.sub.localeCompare(second.sub))
   }
 
   /**
@@ -199,60 +247,40 @@ export function createAccountRepository ({
    * @returns {Promise<object|null>} Account or null if not found
    */
   async function findBySub (sub) {
-    if (typeof sub !== 'string') {
-      const collection = await getCollection()
-      return collection.findOne({ sub })
-    }
-
-    return findCachedAccountByLookup(lookupCacheKey('sub', sub), async () => {
-      const collection = await getCollection()
-      return collection.findOne({ sub })
-    })
+    return findCachedAccountByLookup(lookupCacheKey('sub', sub), () => readAccount(sub))
   }
 
   /**
-   * Find an account by email address, using the account email index's collation
+   * Find an account by email address, ignoring case
    * @param {string} email
    * @returns {Promise<object|null>}
    */
   async function findByEmail (email) {
-    return findCachedAccountByLookup(lookupCacheKey('email', email), async () => {
-      const collection = await getCollection()
-      return collection.findOne({ email }, { collation: caseInsensitiveCollation })
-    })
+    return findCachedAccountByLookup(lookupCacheKey('email', email), () => readAccountByIndex('email', email))
   }
 
   /**
    * Replace or create an account identified by its subject
    * @param {string} sub
    * @param {object} account
-   * @returns {Promise<object|null>}
+   * @returns {Promise<object>}
+   * @throws {DuplicateAccountError} When the email, contactId or uniqueReference belongs to another account
    */
   async function replaceBySub (sub, account) {
-    const collection = await getCollection()
-    const existingAccount = await collection.findOne({ sub })
-    const replacement = { ...account, sub }
-    delete replacement._id
-
-    const now = new Date()
-    replacement.createdAt = existingAccount?.createdAt ?? now
-    replacement.updatedAt = now
-
-    const replacedAccount = await collection.findOneAndReplace(
-      { sub },
-      replacement,
-      { upsert: true, returnDocument: 'after' }
-    )
-
-    invalidateAccountLookups(existingAccount)
-    invalidateAccountLookups(replacedAccount)
-    if (existingAccount?._id) {
-      invalidateAccount(existingAccount._id)
+    const existingAccount = await readAccount(sub)
+    const now = new Date().toISOString()
+    const replacement = {
+      ...account,
+      sub,
+      _id: existingAccount?._id ?? newAccountId(),
+      createdAt: existingAccount?.createdAt ?? now,
+      updatedAt: now
     }
-    if (replacedAccount?._id) {
-      invalidateAccount(replacedAccount._id)
-    }
-    return replacedAccount
+
+    await writeAccount(existingAccount, replacement)
+    invalidateCachedAccount(existingAccount)
+    invalidateCachedAccount(replacement)
+    return replacement
   }
 
   /**
@@ -260,24 +288,18 @@ export function createAccountRepository ({
    * @param {string} sub
    * @param {object} fields
    * @returns {Promise<object|null>}
+   * @throws {DuplicateAccountError} When the email, contactId or uniqueReference belongs to another account
    */
   async function patchBySub (sub, fields) {
-    const collection = await getCollection()
-    const existingAccount = await collection.findOne({ sub })
+    const existingAccount = await readAccount(sub)
     if (!existingAccount) {
       return null
     }
 
-    const updatedAccount = await collection.findOneAndUpdate(
-      { sub },
-      { $set: { ...fields, updatedAt: new Date() } },
-      { returnDocument: 'after' }
-    )
-    if (updatedAccount) {
-      invalidateAccount(existingAccount._id)
-      invalidateAccountLookups(existingAccount)
-      invalidateAccountLookups(updatedAccount)
-    }
+    const updatedAccount = { ...existingAccount, ...fields, sub, updatedAt: new Date().toISOString() }
+    await writeAccount(existingAccount, updatedAccount)
+    invalidateCachedAccount(existingAccount)
+    invalidateCachedAccount(updatedAccount)
     return updatedAccount
   }
 
@@ -287,34 +309,32 @@ export function createAccountRepository ({
    * @returns {Promise<object|null>} Deleted account or null
    */
   async function deleteBySub (sub) {
-    const collection = await getCollection()
-    const deletedAccount = await collection.findOneAndDelete({ sub })
-    if (deletedAccount) {
-      invalidateAccount(deletedAccount._id)
-      invalidateAccountLookups(deletedAccount)
+    const redis = getRedis()
+    const deletedAccount = await readAccount(sub)
+    if (!deletedAccount) {
+      return null
     }
+
+    await redis.del(accountKeyFor(sub))
+    await redis.srem(ACCOUNT_SUBS_KEY, sub)
+    await releaseIndexKeys(sub, indexEntriesOf(deletedAccount).map(({ key }) => key))
+    invalidateCachedAccount(deletedAccount)
     return deletedAccount
   }
 
   /**
-   * Find an account by the identifier entered at login (email, case-insensitive, or CRN)
+   * Find an account by the identifier entered at login (email or CRN, ignoring case)
    * @param {string} identifier - Submitted email address or CRN
    * @returns {Promise<object|null>} Account or null if not found
    */
   async function findByLoginIdentifier (identifier) {
-    const find = async () => {
-      const collection = await getCollection()
-      return collection.findOne(
-        { $or: [{ email: identifier }, { crn: identifier }] },
-        { collation: caseInsensitiveCollation }
-      )
-    }
-
     if (typeof identifier !== 'string') {
-      return find()
+      return null
     }
 
-    return findCachedAccountByLookup(lookupCacheKey('login', identifier), find)
+    return findCachedAccountByLookup(lookupCacheKey('login', identifier), async () =>
+      await readAccountByIndex('email', identifier) ?? await readAccountByIndex('crn', identifier)
+    )
   }
 
   function clearCache () {
@@ -323,10 +343,8 @@ export function createAccountRepository ({
 
   return {
     create,
-    findById,
+    createIfMissing,
     findAll,
-    update,
-    deleteById,
     findBySub,
     findByEmail,
     findByLoginIdentifier,
@@ -340,10 +358,8 @@ export function createAccountRepository ({
 const accountRepository = createAccountRepository()
 
 export const create = accountRepository.create
-export const findById = accountRepository.findById
+export const createIfMissing = accountRepository.createIfMissing
 export const findAll = accountRepository.findAll
-export const update = accountRepository.update
-export const deleteById = accountRepository.deleteById
 export const findBySub = accountRepository.findBySub
 export const findByEmail = accountRepository.findByEmail
 export const findByLoginIdentifier = accountRepository.findByLoginIdentifier

@@ -25,6 +25,19 @@ const parsePositiveIntegerSetting = (name, value, defaultValue) => {
   return parsedValue
 }
 
+const parseBooleanSetting = (name, value, defaultValue) => {
+  if (value === undefined || value.trim() === '') {
+    return defaultValue
+  }
+
+  const normalizedValue = value.trim().toLowerCase()
+  if (normalizedValue !== 'true' && normalizedValue !== 'false') {
+    throw new Error(`${name} must be true or false`)
+  }
+
+  return normalizedValue === 'true'
+}
+
 /**
  * Parse OIDC clients from JSON environment variable.
  * Format: OIDC_CLIENTS='[{"client_id":"foo","client_secret":"bar","redirect_uris":["http://localhost:3001/cb"]}]'
@@ -62,15 +75,14 @@ const oidc = {
   metadataPath: process.env.OIDC_METADATA_PATH || '/{policyId}/.well-known/openid-configuration'
 }
 
-const db = {
-  url: process.env.MONGO_URL || 'mongodb://localhost:27017',
-  name: process.env.MONGO_DB_NAME || 'cidm-stub',
-  timeout: parseInt(process.env.MONGO_TIMEOUT || '5000', 10),
-  mongoBackend: process.env.MONGO_BACKEND?.trim().toLowerCase() || 'mongodb'
-}
-
-if (!['mongodb', 'cosmos', 'cosmos-emulator'].includes(db.mongoBackend)) {
-  throw new Error("MONGO_BACKEND must be one of 'mongodb', 'cosmos' or 'cosmos-emulator'")
+const redis = {
+  host: process.env.REDIS_HOST || '127.0.0.1',
+  port: parsePositiveIntegerSetting('REDIS_PORT', process.env.REDIS_PORT, 6379),
+  username: process.env.REDIS_USERNAME || '',
+  password: process.env.REDIS_PASSWORD || '',
+  keyPrefix: process.env.REDIS_KEY_PREFIX || 'trade-imports-idm-stub:',
+  useSingleInstanceCache: parseBooleanSetting('USE_SINGLE_INSTANCE_CACHE', process.env.USE_SINGLE_INSTANCE_CACHE, !isProduction),
+  useTLS: parseBooleanSetting('REDIS_TLS', process.env.REDIS_TLS, isProduction)
 }
 
 const accountCache = {
@@ -98,7 +110,7 @@ export default {
   isProduction,
   adminApiKey: process.env.ADMIN_API_KEY,
   oidc,
-  db,
+  redis,
   accountCache,
   authContextCache,
   seedFilePath,

@@ -3,7 +3,7 @@
  * Liveness and readiness probes for container orchestration
  */
 
-import { getDb } from '../db/index.js'
+import { getRedisClient } from '../db/index.js'
 
 /**
  * Liveness probe - checks if process is running
@@ -20,18 +20,17 @@ export const livenessRoute = {
 /**
  * Readiness probe - checks if service is ready to receive traffic
  * Verifies:
- * - MongoDB connectivity
+ * - Redis connectivity
  */
 export const readinessRoute = {
   method: 'GET',
   path: '/health/ready',
   handler: async (request, h) => {
     try {
-      const db = await getDb()
-      // Verify MongoDB connection with a ping
-      await db.admin().ping()
+      await getRedisClient().ping()
       return h.response({ status: 'ready', database: 'connected' }).code(200)
     } catch (error) {
+      request.logger.warn({ err: error }, 'Readiness check failed: Redis did not answer')
       return h.response({
         status: 'not_ready',
         database: 'disconnected',
