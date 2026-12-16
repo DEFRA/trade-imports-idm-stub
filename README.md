@@ -30,6 +30,17 @@ what differs.
 - The upstream Docker Compose files, GitHub workflow, agent instructions and
   changelog are not copied.
 
+- MongoDB is replaced by Redis, which is what CDP gives a frontend service.
+  oidc-provider's sessions, grants, codes and tokens go through a Redis
+  adapter (`src/oidc/redis-adapter.js`) and expire through Redis expiry.
+  Accounts and auth contexts are in Redis behind the same repository
+  functions, so the handlers and the Admin API are unchanged. The Cosmos DB
+  and index code is gone.
+- The seed file adds an account only when no account has its sub, so
+  instances starting together add each account once.
+- oidc-provider's cookie keys come from `OIDC_COOKIE_KEYS`. Upstream sets none,
+  so its cookies are unsigned.
+
 ### Re-copying from upstream
 
 `src/`, `data/`, `scripts/`, `test/`, `public/` and `requests/` keep
@@ -40,6 +51,29 @@ changes above reapplied:
 2. Diff its `src/`, `test/`, `data/` and `scripts/` against `bd74cc0`'s, and
    apply that diff here.
 3. Update the commit named in this section.
+
+## Running more than one instance
+
+Every instance must hold the same signing key and cookie keys, and share one
+Redis. In CDP, set these as secrets in the portal:
+
+| Setting | What it holds |
+|---|---|
+| `SIGNING_KEY` | The RSA private key that signs tokens, as a Base64-encoded PKCS#8 PEM. Without it each instance signs with its own key, made at start-up, and a token one instance issued fails against the other's JWKS. Required in CDP |
+| `OIDC_COOKIE_KEYS` | Comma-separated secrets that sign oidc-provider's cookies. The first signs; all of them verify, so a new key goes first and an old one stays until its cookies expire. Required when `NODE_ENV` is `production`; elsewhere a fixed development key is used |
+
+To make a signing key:
+
+```sh
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 | base64 | tr -d '\n'
+```
+
+Each instance keeps a short-lived, in-process cache of accounts
+(`ACCOUNT_CACHE_TTL_MS`, 30 seconds by default) and of auth contexts. An Admin
+API change reaches the other instances only when their cache entries expire.
+`DELETE /cache/accounts` and `DELETE /cache/auth-context` clear the cache of
+the one instance that answers. This does not matter while accounts come only
+from the seed file.
 
 ## Licence
 

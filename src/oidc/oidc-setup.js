@@ -21,6 +21,9 @@ const guidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 export const providerConfiguration = {
   adapter: RedisAdapter,
   clients: config.oidc.clients,
+  cookies: {
+    keys: config.oidc.cookieKeys
+  },
   clientDefaults: {
     grant_types: ['authorization_code', 'refresh_token']
   },

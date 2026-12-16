@@ -57,9 +57,21 @@ const parseClientsFromEnv = () => {
   }
 }
 
+const parseCookieKeys = (value) => {
+  const keys = (value ?? '').split(',').map((key) => key.trim()).filter(Boolean)
+  if (keys.length > 0) {
+    return keys
+  }
+  if (isProduction) {
+    throw new Error('OIDC_COOKIE_KEYS is required when NODE_ENV is production')
+  }
+  return ['local-development-cookie-key']
+}
+
 const oidc = {
   issuer: process.env.OIDC_ISSUER || publicUrl,
   signingKey: process.env.SIGNING_KEY,
+  cookieKeys: parseCookieKeys(process.env.OIDC_COOKIE_KEYS),
   clients: parseClientsFromEnv(),
   // Defaults match the real Defra CIDM Azure AD B2C policy's session/token lifetimes, so
   // these are exposed as env vars purely for convenience and can normally stay unset.
