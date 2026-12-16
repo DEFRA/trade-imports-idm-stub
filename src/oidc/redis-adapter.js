@@ -126,14 +126,16 @@ class RedisAdapter {
   }
 
   /**
-   * Mark a model instance as consumed, keeping its expiry
+   * Mark a model instance as consumed, keeping its expiry. Does nothing once it has expired
    * @param {string} id
    */
   async consume (id) {
-    const key = this.key(id)
-    if (await this.redis.exists(key)) {
-      await this.redis.hset(key, 'consumed', Math.floor(Date.now() / 1000))
-    }
+    const markConsumedWhileKeyExists = `
+      if redis.call('EXISTS', KEYS[1]) == 1 then
+        return redis.call('HSET', KEYS[1], 'consumed', ARGV[1])
+      end
+      return 0`
+    await this.redis.eval(markConsumedWhileKeyExists, 1, this.key(id), Math.floor(Date.now() / 1000))
   }
 
   key (id) {

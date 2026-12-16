@@ -99,8 +99,18 @@ describe('RedisAdapter#consume', () => {
     assert.ok(await redis.ttl('AuthorizationCode:code-1') > 0)
   })
 
-  it('creates nothing when the instance has already gone', async () => {
+  it('creates nothing when the instance was never stored', async () => {
     const adapter = new RedisAdapter('RefreshToken', redis)
+
+    await adapter.consume('missing-token')
+
+    assert.equal(await redis.exists('RefreshToken:missing-token'), 0)
+  })
+
+  it('creates nothing when the instance has expired', async () => {
+    const adapter = new RedisAdapter('RefreshToken', redis)
+    await adapter.upsert('expired-token', { grantId: 'grant-expired' }, 1)
+    await delay(1500)
 
     await adapter.consume('expired-token')
 
