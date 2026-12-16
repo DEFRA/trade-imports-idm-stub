@@ -16,6 +16,10 @@ import { registerEventLogging } from './event-logging.js'
 import { logger } from '../logging/logger.js'
 import { refreshTokenTtl } from './refresh-token-ttl.js'
 
+if (config.oidc.usesDevelopmentCookieKey) {
+  logger.warn('OIDC cookies: no OIDC_COOKIE_KEYS set - signing with the fixed development key')
+}
+
 const guidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export const providerConfiguration = {
