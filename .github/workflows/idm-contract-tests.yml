@@ -1,0 +1,67 @@
+name: IDM Contract Tests
+
+on:
+  workflow_run:
+    workflows: ["Publish Branch Image"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: 'Branch name to probe for the stub image (defaults to current branch)'
+        required: false
+        type: string
+
+concurrency:
+  group: idm-contract-tests-${{ github.event.workflow_run.head_branch || github.ref_name }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  pending-status:
+    if: >
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      checks: write
+      pull-requests: write
+    steps:
+      - name: Report pending IDM contract tests check on PR
+        uses: DEFRA/trade-imports-workspace/.github/actions/report-e2e-status@main
+        with:
+          e2e-result: pending
+          check-name: IDM contract tests
+          title: IDM contract tests
+          comment: 'false'
+
+  contract:
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'pull_request')
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: DEFRA/trade-imports-workspace/.github/workflows/idm-contract-tests.yml@main
+    with:
+      branch: ${{ inputs.branch || github.event.workflow_run.head_branch || github.ref_name }}
+
+  report-status:
+    needs: contract
+    if: >
+      always() &&
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      checks: write
+      pull-requests: write
+    steps:
+      - name: Report IDM contract tests check run on PR
+        uses: DEFRA/trade-imports-workspace/.github/actions/report-e2e-status@main
+        with:
+          e2e-result: ${{ needs.contract.result }}
+          check-name: IDM contract tests
+          title: IDM contract tests
+          comment: 'false'
