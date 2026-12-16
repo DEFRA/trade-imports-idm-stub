@@ -1,3 +1,6 @@
+.git
+.cache
+.env
 node_modules
 Dockerfile
 coverage

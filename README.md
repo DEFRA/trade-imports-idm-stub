@@ -40,6 +40,11 @@ what differs.
   instances starting together add each account once.
 - oidc-provider's cookie keys come from `OIDC_COOKIE_KEYS`. Upstream sets none,
   so its cookies are unsigned.
+- `GET /health` answers for CDP, and the image's health check exits. Upstream's
+  health check runs a Node one-liner that never closes its connection.
+- The Dockerfile follows the template's (`defradigital/node`, a `production`
+  target, port 3000, `curl` for CDP), keeping upstream's `INCLUDE_DEV_DATA`
+  build argument. `compose.yml` runs Redis and the stub.
 
 ### Re-copying from upstream
 
@@ -51,6 +56,59 @@ changes above reapplied:
 2. Diff its `src/`, `test/`, `data/` and `scripts/` against `bd74cc0`'s, and
    apply that diff here.
 3. Update the commit named in this section.
+
+## Running it
+
+You need Node.js 24 (`nvm use`) and Docker.
+
+The whole thing in Docker, with Redis and the development accounts from
+[`data/accounts.development.json`](data/accounts.development.json):
+
+```sh
+docker compose up --build
+```
+
+From source, against the compose file's Redis:
+
+```sh
+npm ci
+npm run build
+docker compose up -d redis
+ADMIN_API_KEY=local-development-admin-key \
+SEED_FILE_PATH=data/accounts.development.json \
+OIDC_CLIENTS='[{"client_id":"foo","client_secret":"bar","redirect_uris":["http://localhost:3001/cb"]}]' \
+npm run dev
+```
+
+Either way the stub answers on `http://localhost:3000`, with discovery at
+`/b2c_1a_signupsignin/.well-known/openid-configuration`. Settings can also go
+in a `.env` file, which `npm run dev` reads.
+
+### Settings this copy adds
+
+Upstream's settings (`PUBLIC_URL`, `OIDC_CLIENTS`, `ADMIN_API_KEY`,
+`SIGNING_KEY`, the lifetimes, caches and logging) are unchanged; see its
+README. Its `MONGO_*` settings are gone. These are new:
+
+| Setting | Default | What it does |
+|---|---|---|
+| `REDIS_HOST` | `127.0.0.1` | Redis host. CDP sets it |
+| `REDIS_PORT` | `6379` | Redis port |
+| `REDIS_USERNAME`, `REDIS_PASSWORD` | none | Redis credentials. CDP sets them |
+| `REDIS_KEY_PREFIX` | `trade-imports-idm-stub:` | Prefix on every key. CDP gives each service its own |
+| `USE_SINGLE_INSTANCE_CACHE` | `true`, or `false` when `NODE_ENV` is `production` | One Redis instead of a cluster. Set `true` locally when running the production image |
+| `REDIS_TLS` | `false`, or `true` when `NODE_ENV` is `production` | Connect to Redis over TLS |
+| `OIDC_COOKIE_KEYS` | a fixed development key, and required when `NODE_ENV` is `production` | See below |
+
+### In CDP
+
+CDP checks `GET /health`, which answers 200 while the process runs.
+`/health/live` and `/health/ready` are kept; `/health/ready` answers 503 when
+Redis does not. The image's `HEALTHCHECK` calls `/health/ready` with `curl`
+and gives up after 4 seconds.
+
+The stub makes no outbound calls of its own, so it does not use the
+template's outbound proxy or CA trust store set-up.
 
 ## Running more than one instance
 

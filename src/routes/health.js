@@ -6,6 +6,17 @@
 import { getRedisClient } from '../db/index.js'
 
 /**
+ * Platform health check - answers while the process is running
+ */
+export const platformHealthRoute = {
+  method: 'GET',
+  path: '/health',
+  handler: (request, h) => {
+    return h.response({ message: 'success' }).code(200)
+  }
+}
+
+/**
  * Liveness probe - checks if process is running
  * Used by container orchestration to verify the process is alive
  */
@@ -40,4 +51,4 @@ export const readinessRoute = {
   }
 }
 
-export default [livenessRoute, readinessRoute]
+export default [platformHealthRoute, livenessRoute, readinessRoute]
