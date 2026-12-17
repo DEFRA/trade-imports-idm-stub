@@ -1,48 +1,15 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { after, before, describe, it } from 'node:test'
+import { describe, it } from 'node:test'
 
-import { createCache } from '../../../src/cache/cache.js'
-import { createAccountRepository, DuplicateAccountError } from '../../../src/repositories/account-repository.js'
-import { connectToRedis, startRedis } from '../../support/redis.js'
+import { DuplicateAccountError } from '../../../src/repositories/account-repository.js'
+import { createTestAccountRepository, newAccount } from '../../support/accounts.js'
+import { useTestRedis } from '../../support/redis.js'
 
-let redisServer
-const redisClients = []
-
-before(async () => {
-  redisServer = await startRedis()
-})
-
-after(async () => {
-  await Promise.all(redisClients.map((client) => client.quit()))
-  await redisServer.stop()
-})
-
-function connect (keyPrefix) {
-  const client = connectToRedis(redisServer, keyPrefix)
-  redisClients.push(client)
-  return client
-}
+const connect = useTestRedis()
 
 function createTestRepository (redis = connect()) {
-  const repository = createAccountRepository({
-    getRedisClient: () => redis,
-    cache: createCache({ maxEntries: 20 })
-  })
-  return { repository, redis }
-}
-
-function newAccount (overrides = {}) {
-  const sub = randomUUID()
-  return {
-    sub,
-    email: `user-${sub}@example.test`,
-    contactId: randomUUID(),
-    uniqueReference: randomUUID(),
-    crn: `crn-${sub}`,
-    firstName: 'Test',
-    ...overrides
-  }
+  return { repository: createTestAccountRepository(redis), redis }
 }
 
 describe('account repository create', () => {
@@ -78,10 +45,7 @@ describe('account repository create', () => {
     const { repository } = createTestRepository()
     const existing = await repository.create(newAccount())
 
-    await assert.rejects(
-      repository.create(newAccount({ sub: existing.sub })),
-      (error) => error instanceof DuplicateAccountError && error.code === 11000
-    )
+    await assert.rejects(repository.create(newAccount({ sub: existing.sub })), DuplicateAccountError)
     assert.deepEqual(await repository.findBySub(existing.sub), existing)
   })
 
@@ -230,6 +194,30 @@ describe('account repository deleteBySub', () => {
     const { repository } = createTestRepository()
 
     assert.equal(await repository.deleteBySub(randomUUID()), null)
+  })
+})
+
+describe('account repository with two accounts sharing a CRN', () => {
+  it('finds the other account by that CRN once one is deleted', async () => {
+    const { repository } = createTestRepository()
+    const crn = `shared-${randomUUID()}`
+    const kept = await repository.create(newAccount({ crn }))
+    const deleted = await repository.create(newAccount({ crn: crn.toUpperCase() }))
+
+    await repository.deleteBySub(deleted.sub)
+
+    assert.deepEqual(await repository.findByLoginIdentifier(crn), kept)
+  })
+
+  it('finds the other account by that CRN once one moves to another CRN', async () => {
+    const { repository } = createTestRepository()
+    const crn = `shared-${randomUUID()}`
+    const kept = await repository.create(newAccount({ crn }))
+    const moved = await repository.create(newAccount({ crn }))
+
+    await repository.patchBySub(moved.sub, { crn: `moved-${randomUUID()}` })
+
+    assert.deepEqual(await repository.findByLoginIdentifier(crn), kept)
   })
 })
 

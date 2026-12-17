@@ -1,26 +1,15 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { after, before, describe, it } from 'node:test'
+import { describe, it } from 'node:test'
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
-import { createCache } from '../../../src/cache/cache.js'
 import { loadAccountsFromFile, seedAccountsFromFile } from '../../../src/db/seed-accounts-from-file.js'
-import { createAccountRepository } from '../../../src/repositories/account-repository.js'
-import { connectToRedis, startRedis } from '../../support/redis.js'
+import { createTestAccountRepository, newAccount } from '../../support/accounts.js'
+import { useTestRedis } from '../../support/redis.js'
 
-let redisServer
-const redisClients = []
-
-before(async () => {
-  redisServer = await startRedis()
-})
-
-after(async () => {
-  await Promise.all(redisClients.map((client) => client.quit()))
-  await redisServer.stop()
-})
+const connect = useTestRedis()
 
 async function withTempFile (content, fn) {
   const dir = mkdtempSync(path.join(tmpdir(), 'seed-accounts-'))
@@ -34,14 +23,11 @@ async function withTempFile (content, fn) {
 }
 
 function createInstanceRepository (keyPrefix) {
-  const redis = connectToRedis(redisServer, keyPrefix)
-  redisClients.push(redis)
-  return createAccountRepository({ getRedisClient: () => redis, cache: createCache({ maxEntries: 20 }) })
+  return createTestAccountRepository(connect(keyPrefix))
 }
 
 function seedFileAccount (overrides = {}) {
-  const sub = randomUUID()
-  return { sub, email: `seed-${sub}@example.test`, contactId: randomUUID(), firstName: 'Seeded', ...overrides }
+  return newAccount({ firstName: 'Seeded', ...overrides })
 }
 
 describe('loadAccountsFromFile', () => {

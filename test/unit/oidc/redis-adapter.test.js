@@ -1,26 +1,21 @@
 import assert from 'node:assert/strict'
-import { after, before, describe, it } from 'node:test'
+import { describe, it } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 
 import { RedisAdapter } from '../../../src/oidc/redis-adapter.js'
-import { connectToRedis, startRedis } from '../../support/redis.js'
+import { useTestRedis } from '../../support/redis.js'
 
-let redisServer
-let redis
+const connect = useTestRedis()
+let sharedRedis
 
-before(async () => {
-  redisServer = await startRedis()
-  redis = connectToRedis(redisServer)
-})
-
-after(async () => {
-  await redis.quit()
-  await redisServer.stop()
-})
+function testRedis () {
+  sharedRedis ??= connect()
+  return sharedRedis
+}
 
 describe('RedisAdapter#upsert and #find', () => {
   it('returns the payload it stored', async () => {
-    const adapter = new RedisAdapter('Session', redis)
+    const adapter = new RedisAdapter('Session', testRedis())
 
     await adapter.upsert('session-1', { accountId: 'account-1' }, 60)
 
@@ -28,23 +23,23 @@ describe('RedisAdapter#upsert and #find', () => {
   })
 
   it('returns undefined for an id it never stored', async () => {
-    const adapter = new RedisAdapter('Session', redis)
+    const adapter = new RedisAdapter('Session', testRedis())
 
     assert.equal(await adapter.find('missing'), undefined)
   })
 
   it('keeps an instance stored without expiresIn until it is destroyed', async () => {
-    const adapter = new RedisAdapter('Grant', redis)
+    const adapter = new RedisAdapter('Grant', testRedis())
 
     await adapter.upsert('grant-without-expiry', { accountId: 'account-1' })
 
-    assert.equal(await redis.ttl('Grant:grant-without-expiry'), -1)
+    assert.equal(await testRedis().ttl('Grant:grant-without-expiry'), -1)
     await adapter.destroy('grant-without-expiry')
     assert.equal(await adapter.find('grant-without-expiry'), undefined)
   })
 
   it('lets Redis expire an instance after expiresIn seconds', async () => {
-    const adapter = new RedisAdapter('Interaction', redis)
+    const adapter = new RedisAdapter('Interaction', testRedis())
 
     await adapter.upsert('short-lived', { uid: 'short-lived-uid' }, 1)
 
@@ -55,7 +50,7 @@ describe('RedisAdapter#upsert and #find', () => {
   })
 
   it('lets Redis expire a consumable instance after expiresIn seconds', async () => {
-    const adapter = new RedisAdapter('AuthorizationCode', redis)
+    const adapter = new RedisAdapter('AuthorizationCode', testRedis())
 
     await adapter.upsert('short-lived-code', { grantId: 'short-lived-grant' }, 1)
 
@@ -67,7 +62,7 @@ describe('RedisAdapter#upsert and #find', () => {
 
 describe('RedisAdapter lookups', () => {
   it('finds an instance by its uid', async () => {
-    const adapter = new RedisAdapter('Session', redis)
+    const adapter = new RedisAdapter('Session', testRedis())
 
     await adapter.upsert('session-with-uid', { uid: 'uid-1', accountId: 'account-1' }, 60)
 
@@ -76,7 +71,7 @@ describe('RedisAdapter lookups', () => {
   })
 
   it('finds an instance by its user code', async () => {
-    const adapter = new RedisAdapter('DeviceCode', redis)
+    const adapter = new RedisAdapter('DeviceCode', testRedis())
 
     await adapter.upsert('device-code-1', { userCode: 'ABCD-EFGH' }, 60)
 
@@ -87,7 +82,7 @@ describe('RedisAdapter lookups', () => {
 
 describe('RedisAdapter#consume', () => {
   it('marks a consumable instance consumed and keeps its expiry', async () => {
-    const adapter = new RedisAdapter('AuthorizationCode', redis)
+    const adapter = new RedisAdapter('AuthorizationCode', testRedis())
     await adapter.upsert('code-1', { grantId: 'grant-consume' }, 60)
     const before = Math.floor(Date.now() / 1000)
 
@@ -96,32 +91,32 @@ describe('RedisAdapter#consume', () => {
     const consumedCode = await adapter.find('code-1')
     assert.equal(consumedCode.grantId, 'grant-consume')
     assert.ok(consumedCode.consumed >= before)
-    assert.ok(await redis.ttl('AuthorizationCode:code-1') > 0)
+    assert.ok(await testRedis().ttl('AuthorizationCode:code-1') > 0)
   })
 
   it('creates nothing when the instance was never stored', async () => {
-    const adapter = new RedisAdapter('RefreshToken', redis)
+    const adapter = new RedisAdapter('RefreshToken', testRedis())
 
     await adapter.consume('missing-token')
 
-    assert.equal(await redis.exists('RefreshToken:missing-token'), 0)
+    assert.equal(await testRedis().exists('RefreshToken:missing-token'), 0)
   })
 
   it('creates nothing when the instance has expired', async () => {
-    const adapter = new RedisAdapter('RefreshToken', redis)
+    const adapter = new RedisAdapter('RefreshToken', testRedis())
     await adapter.upsert('expired-token', { grantId: 'grant-expired' }, 1)
     await delay(1500)
 
     await adapter.consume('expired-token')
 
-    assert.equal(await redis.exists('RefreshToken:expired-token'), 0)
+    assert.equal(await testRedis().exists('RefreshToken:expired-token'), 0)
   })
 })
 
 describe('RedisAdapter#revokeByGrantId', () => {
   it('destroys every instance recorded against the grant and nothing else', async () => {
-    const accessTokens = new RedisAdapter('AccessToken', redis)
-    const refreshTokens = new RedisAdapter('RefreshToken', redis)
+    const accessTokens = new RedisAdapter('AccessToken', testRedis())
+    const refreshTokens = new RedisAdapter('RefreshToken', testRedis())
     await accessTokens.upsert('access-1', { grantId: 'grant-revoked' }, 60)
     await refreshTokens.upsert('refresh-1', { grantId: 'grant-revoked' }, 120)
     await accessTokens.upsert('access-2', { grantId: 'grant-kept' }, 60)
@@ -131,16 +126,16 @@ describe('RedisAdapter#revokeByGrantId', () => {
     assert.equal(await accessTokens.find('access-1'), undefined)
     assert.equal(await refreshTokens.find('refresh-1'), undefined)
     assert.deepEqual(await accessTokens.find('access-2'), { grantId: 'grant-kept' })
-    assert.equal(await redis.exists('grant:grant-revoked'), 0)
+    assert.equal(await testRedis().exists('grant:grant-revoked'), 0)
   })
 
   it('keeps the grant record for as long as its longest-lived instance', async () => {
-    const accessTokens = new RedisAdapter('AccessToken', redis)
-    const refreshTokens = new RedisAdapter('RefreshToken', redis)
+    const accessTokens = new RedisAdapter('AccessToken', testRedis())
+    const refreshTokens = new RedisAdapter('RefreshToken', testRedis())
 
     await refreshTokens.upsert('refresh-long', { grantId: 'grant-ttl' }, 600)
     await accessTokens.upsert('access-short', { grantId: 'grant-ttl' }, 60)
 
-    assert.ok(await redis.ttl('grant:grant-ttl') > 60)
+    assert.ok(await testRedis().ttl('grant:grant-ttl') > 60)
   })
 })

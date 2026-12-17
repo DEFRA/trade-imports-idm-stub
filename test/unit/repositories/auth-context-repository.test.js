@@ -1,27 +1,16 @@
 import assert from 'node:assert/strict'
-import { after, before, describe, it } from 'node:test'
+import { describe, it } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 
 import { createCache } from '../../../src/cache/cache.js'
 import config from '../../../src/config/index.js'
 import { createAuthContextRepository } from '../../../src/repositories/auth-context-repository.js'
-import { connectToRedis, startRedis } from '../../support/redis.js'
+import { useTestRedis } from '../../support/redis.js'
 
-let redisServer
-const redisClients = []
-
-before(async () => {
-  redisServer = await startRedis()
-})
-
-after(async () => {
-  await Promise.all(redisClients.map((client) => client.quit()))
-  await redisServer.stop()
-})
+const connect = useTestRedis()
 
 function createTestRepository ({ cache = createCache({ maxEntries: 10 }), ttlSeconds = 60 } = {}) {
-  const redis = connectToRedis(redisServer)
-  redisClients.push(redis)
+  const redis = connect()
   const repository = createAuthContextRepository({ getRedisClient: () => redis, cache, ttlSeconds })
   return { repository, redis }
 }
@@ -114,8 +103,7 @@ describe('auth context repository', () => {
   it('uses the configured cache capacity', async () => {
     const originalMaxEntries = config.authContextCache.maxEntries
     config.authContextCache.maxEntries = 1
-    const redis = connectToRedis(redisServer)
-    redisClients.push(redis)
+    const redis = connect()
 
     try {
       const repository = createAuthContextRepository({ getRedisClient: () => redis })

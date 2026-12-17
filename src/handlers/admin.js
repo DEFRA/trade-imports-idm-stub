@@ -2,7 +2,7 @@
  * Account management handlers for the Admin API
  */
 
-import accountRepository from '../repositories/account-repository.js'
+import accountRepository, { DuplicateAccountError } from '../repositories/account-repository.js'
 
 const guidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -20,10 +20,6 @@ function notFound (h) {
 
 function conflict (h) {
   return h.response({ error: 'conflict' }).code(409)
-}
-
-function hasDuplicateKeyCode (error) {
-  return error?.code === 11000
 }
 
 function validateAccountPayload (payload, { pathSub, requireSub = false, patch = false } = {}) {
@@ -66,7 +62,7 @@ async function respondToWrite (h, write) {
   try {
     return await write()
   } catch (error) {
-    if (hasDuplicateKeyCode(error)) {
+    if (error instanceof DuplicateAccountError) {
       return conflict(h)
     }
     throw error
