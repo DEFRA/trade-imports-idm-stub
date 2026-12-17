@@ -13,7 +13,7 @@ import {
 } from '../handlers/admin.js'
 import { requireAdminApiKey } from '../admin/auth.js'
 
-const adminRoute = (method, path, handler) => ({
+export const adminRoute = (method, path, handler) => ({
   method,
   path,
   options: { pre: [{ method: requireAdminApiKey(config.adminApiKey) }] },
