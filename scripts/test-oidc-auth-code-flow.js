@@ -315,13 +315,10 @@ async function main () {
     console.log(`✓ State received: ${state}`)
 
     // Validate state parameter
-    if (state === sentState) {
-      console.log('✓ State parameter is valid (matches sent value)\n')
-    } else {
-      console.log('✗ State parameter mismatch!')
-      console.log(`  Expected: ${sentState}`)
-      console.log(`  Received: ${state}\n`)
+    if (state !== sentState) {
+      throw new Error(`State parameter mismatch: expected ${sentState}, received ${state}`)
     }
+    console.log('✓ State parameter is valid (matches sent value)\n')
 
     // Step 7: Exchange code for tokens
     console.log('🔄 Exchanging authorization code for tokens...')
