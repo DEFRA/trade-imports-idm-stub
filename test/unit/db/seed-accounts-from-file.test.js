@@ -38,7 +38,7 @@ describe('loadAccountsFromFile', () => {
   })
 
   it('throws when the file does not exist', () => {
-    assert.throws(() => loadAccountsFromFile('/nonexistent/seed.json'), /Could not read SEED_FILE_PATH/)
+    assert.throws(() => loadAccountsFromFile('/nonexistent/seed.json'), /Could not read accounts file "\/nonexistent\/seed.json"/)
   })
 
   it('throws when the file is not valid JSON', async () => {
@@ -62,7 +62,7 @@ describe('seedAccountsFromFile', () => {
     await withTempFile(JSON.stringify(accounts), async (filePath) => {
       const result = await seedAccountsFromFile(filePath, repository)
 
-      assert.deepEqual(result, { inserted: 2, total: 2 })
+      assert.deepEqual(result, { inserted: 2, skipped: 0, total: 2 })
       assert.deepEqual((await repository.findAll()).map(({ sub }) => sub).sort(), accounts.map(({ sub }) => sub).sort())
     })
   })
@@ -75,9 +75,24 @@ describe('seedAccountsFromFile', () => {
     await withTempFile(JSON.stringify([{ ...existing, firstName: 'Seeded' }, added]), async (filePath) => {
       const result = await seedAccountsFromFile(filePath, repository)
 
-      assert.deepEqual(result, { inserted: 1, total: 2 })
+      assert.deepEqual(result, { inserted: 1, skipped: 0, total: 2 })
       assert.deepEqual(await repository.findBySub(existing.sub), existing)
       assert.equal((await repository.findBySub(added.sub)).firstName, 'Seeded')
+    })
+  })
+
+  it('skips an account whose email another account holds, and still adds the accounts after it', async () => {
+    const repository = createInstanceRepository()
+    const holder = await repository.create(seedFileAccount())
+    const clashing = seedFileAccount({ email: holder.email })
+    const nextAccount = seedFileAccount()
+
+    await withTempFile(JSON.stringify([clashing, nextAccount]), async (filePath) => {
+      const result = await seedAccountsFromFile(filePath, repository)
+
+      assert.deepEqual(result, { inserted: 1, skipped: 1, total: 2 })
+      assert.equal(await repository.findBySub(clashing.sub), null)
+      assert.equal((await repository.findBySub(nextAccount.sub)).sub, nextAccount.sub)
     })
   })
 

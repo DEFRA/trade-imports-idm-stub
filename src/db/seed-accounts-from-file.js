@@ -1,10 +1,5 @@
-/**
- * Startup seed file loader - adds accounts from a JSON file without overwriting anything
- * already there (insert-only, keyed by sub).
- */
-
 import { readFileSync } from 'node:fs'
-import accountRepository from '../repositories/account-repository.js'
+import accountRepository, { DuplicateAccountError } from '../repositories/account-repository.js'
 import logger from '../logging/logger.js'
 
 /**
@@ -16,43 +11,52 @@ export function loadAccountsFromFile (path) {
   try {
     raw = readFileSync(path, 'utf-8')
   } catch (error) {
-    throw new Error(`Could not read SEED_FILE_PATH "${path}": ${error.message}`, { cause: error })
+    throw new Error(`Could not read accounts file "${path}": ${error.message}`, { cause: error })
   }
 
   let accounts
   try {
     accounts = JSON.parse(raw)
   } catch (error) {
-    throw new Error(`SEED_FILE_PATH "${path}" is not valid JSON: ${error.message}`, { cause: error })
+    throw new Error(`Accounts file "${path}" is not valid JSON: ${error.message}`, { cause: error })
   }
 
   if (!Array.isArray(accounts)) {
-    throw new Error(`SEED_FILE_PATH "${path}" must contain a JSON array of account documents`)
+    throw new Error(`Accounts file "${path}" must contain a JSON array of account documents`)
   }
 
   return accounts
 }
 
+async function addUnlessClashing (repository, account) {
+  try {
+    return await repository.createIfMissing(account) ? 'inserted' : 'existing'
+  } catch (error) {
+    if (!(error instanceof DuplicateAccountError)) {
+      throw error
+    }
+    logger.warn({ err: error }, `Seed skipped account ${account.sub}: another account holds its ${error.field}`)
+    return 'skipped'
+  }
+}
+
 /**
- * Adds any accounts from the file whose sub is not already taken. Existing accounts are left
- * untouched, so instances seeding the same file at once add each account once between them.
+ * Adds any accounts from the file whose sub is not already taken, and leaves existing accounts
+ * untouched. An account whose email, contactId or uniqueReference another account holds is
+ * skipped, and the rest are still added.
  * @param {string} path
- * @param {object} [repository] - Account repository, injectable for testing
- * @returns {Promise<{ inserted: number, total: number }>}
+ * @param {object} [repository] - The account repository to add the accounts to
+ * @returns {Promise<{ inserted: number, skipped: number, total: number }>}
  */
 export async function seedAccountsFromFile (path, repository = accountRepository) {
   const accounts = loadAccountsFromFile(path)
 
-  let inserted = 0
+  const counts = { inserted: 0, existing: 0, skipped: 0 }
   for (const account of accounts) {
-    if (await repository.createIfMissing(account)) {
-      inserted += 1
-    }
+    counts[await addUnlessClashing(repository, account)] += 1
   }
 
-  logger.info(`Seed file ${path}: inserted ${inserted} of ${accounts.length} account(s) (${accounts.length - inserted} already existed)`)
+  logger.info(`Seeded accounts from file path ${path} inserted ${counts.inserted} existing ${counts.existing} skipped ${counts.skipped} total ${accounts.length}`)
 
-  return { inserted, total: accounts.length }
+  return { inserted: counts.inserted, skipped: counts.skipped, total: accounts.length }
 }
-
-export default { loadAccountsFromFile, seedAccountsFromFile }

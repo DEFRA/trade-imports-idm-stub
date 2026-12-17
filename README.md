@@ -93,6 +93,22 @@ Either way the stub answers on `http://localhost:3000`, with discovery at
 `/b2c_1a_signupsignin/.well-known/openid-configuration`. Settings can also go
 in a `.env` file, which `npm run dev` reads.
 
+### Uploading accounts
+
+`npm run upload:accounts` writes the accounts in
+`data/accounts.development.json`, or in a file named as its argument, to the
+Redis that the `REDIS_*` settings (or `.env`) point at. Unlike the seed file,
+it overwrites an account that has the same sub. It is for trying out seed data
+locally, not for seeding a deployed stub.
+
+```sh
+npm run upload:accounts -- path/to/accounts.json --wipe
+```
+
+`--wipe` deletes every account first. If an account cannot be written, because
+another account holds its email, contactId or uniqueReference, the script stops
+and says which account failed and how many it had written.
+
 ### Settings this copy adds
 
 Upstream's settings (`PUBLIC_URL`, `OIDC_CLIENTS`, `ADMIN_API_KEY`,
