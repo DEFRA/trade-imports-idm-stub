@@ -52,21 +52,21 @@ describe('settings every instance must share', () => {
 })
 
 describe('redis configuration', () => {
-  it('connects to one Redis without TLS outside production', async () => {
+  it('chooses a single Redis without TLS outside production', async () => {
     const config = await loadConfigWithSettings({})
 
     assert.equal(config.redis.useSingleInstanceCache, true)
     assert.equal(config.redis.useTLS, false)
   })
 
-  it('connects to a Redis cluster over TLS in production', async () => {
+  it('chooses a Redis cluster over TLS in production', async () => {
     const config = await loadConfigWithSettings({ NODE_ENV: 'production', SIGNING_KEY: 'signing-key', OIDC_COOKIE_KEYS: 'cookie-key' })
 
     assert.equal(config.redis.useSingleInstanceCache, false)
     assert.equal(config.redis.useTLS, true)
   })
 
-  it('lets the Redis mode and TLS be set either way', async () => {
+  it('lets USE_SINGLE_INSTANCE_CACHE and REDIS_TLS override the production defaults, in any case', async () => {
     const config = await loadConfigWithSettings({
       NODE_ENV: 'production',
       USE_SINGLE_INSTANCE_CACHE: 'TRUE',

@@ -51,9 +51,7 @@ const parseClientsFromEnv = () => {
   try {
     return JSON.parse(clientsJson)
   } catch (error) {
-    // console.error deliberately kept here - this runs at config module load time, before the logger (which itself depends on config) can exist
-    console.error('Error parsing OIDC_CLIENTS environment variable:', error.message)
-    return []
+    throw new Error('OIDC_CLIENTS must be a JSON array of clients', { cause: error })
   }
 }
 
@@ -91,11 +89,11 @@ const oidc = {
   // Defaults match the real Defra CIDM Azure AD B2C policy's session/token lifetimes, so
   // these are exposed as env vars purely for convenience and can normally stay unset.
   ttl: {
-    sessionSeconds: parseInt(process.env.SESSION_TTL_SECONDS || '1800', 10),
-    idTokenSeconds: parseInt(process.env.ID_TOKEN_TTL_SECONDS || '1200', 10),
-    accessTokenSeconds: parseInt(process.env.ACCESS_TOKEN_TTL_SECONDS || '1200', 10),
-    refreshTokenSeconds: parseInt(process.env.REFRESH_TOKEN_TTL_SECONDS || '86400', 10),
-    refreshTokenRollingSeconds: parseInt(process.env.REFRESH_TOKEN_ROLLING_TTL_SECONDS || '86400', 10)
+    sessionSeconds: parsePositiveIntegerSetting('SESSION_TTL_SECONDS', process.env.SESSION_TTL_SECONDS, 1800),
+    idTokenSeconds: parsePositiveIntegerSetting('ID_TOKEN_TTL_SECONDS', process.env.ID_TOKEN_TTL_SECONDS, 1200),
+    accessTokenSeconds: parsePositiveIntegerSetting('ACCESS_TOKEN_TTL_SECONDS', process.env.ACCESS_TOKEN_TTL_SECONDS, 1200),
+    refreshTokenSeconds: parsePositiveIntegerSetting('REFRESH_TOKEN_TTL_SECONDS', process.env.REFRESH_TOKEN_TTL_SECONDS, 86400),
+    refreshTokenRollingSeconds: parsePositiveIntegerSetting('REFRESH_TOKEN_ROLLING_TTL_SECONDS', process.env.REFRESH_TOKEN_ROLLING_TTL_SECONDS, 86400)
   },
   // Discovery document path; supports a {policyId} placeholder (path-segment form). A value
   // without the placeholder serves that literal path and takes the policy via ?p= instead.
