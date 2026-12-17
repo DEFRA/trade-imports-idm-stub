@@ -19,20 +19,16 @@ const LIFECYCLE_EVENTS = [
   'end_session.success'
 ]
 
-// ctx.req is the same raw Node req hapi-pino tagged with an id, letting these logs be
-// correlated back to the outer Hapi access-log line despite bypassing Hapi's handler.
-const reqId = (ctx) => ctx?.req?.id
-
 export function registerEventLogging (provider, logger) {
   for (const event of ERROR_EVENTS) {
     provider.on(event, (ctx, error) => {
-      logger.error({ event, reqId: reqId(ctx), err: error }, `oidc-provider: ${event}`)
+      logger.error({ err: error }, `oidc-provider: ${event}`)
     })
   }
 
   for (const event of LIFECYCLE_EVENTS) {
-    provider.on(event, (ctx) => {
-      logger.info({ event, reqId: reqId(ctx) }, `oidc-provider: ${event}`)
+    provider.on(event, () => {
+      logger.info(`oidc-provider: ${event}`)
     })
   }
 }

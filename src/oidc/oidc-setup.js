@@ -138,7 +138,7 @@ const provider = new oidc.Provider(config.oidc.issuer, providerConfiguration)
 provider.proxy = true
 
 // Independently tunable via OIDC_LOG_LEVEL, since oidc-provider's event volume can be noisy
-const oidcLogger = logger.child({ component: 'oidc-provider' }, { level: config.log.oidcLevel })
+const oidcLogger = logger.child({}, { level: config.log.oidcLevel })
 registerEventLogging(provider, oidcLogger)
 
 provider.use(extractPolicy)
