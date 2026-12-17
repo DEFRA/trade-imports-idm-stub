@@ -20,8 +20,7 @@ const userCodeKeyFor = (userCode) => `userCode:${userCode}`
 const uidKeyFor = (uid) => `uid:${uid}`
 
 /**
- * oidc-provider adapter that keeps each model instance in Redis, expiring with it. Every
- * command names one key, so it works against a Redis cluster as well as a single instance.
+ * oidc-provider adapter that keeps each model instance in Redis, expiring with it.
  */
 class RedisAdapter {
   /**
@@ -49,20 +48,18 @@ class RedisAdapter {
         transaction.expire(key, Math.ceil(expiresIn))
       }
       await transaction.exec()
-    } else if (expiresIn) {
-      await this.redis.set(key, value, 'EX', Math.ceil(expiresIn))
     } else {
-      await this.redis.set(key, value)
+      await this.setWithOptionalExpiry(key, value, expiresIn)
     }
 
     if (grantable.has(this.name) && payload.grantId) {
       await this.addToGrant(payload.grantId, key, expiresIn)
     }
     if (payload.userCode) {
-      await this.setLookup(userCodeKeyFor(payload.userCode), id, expiresIn)
+      await this.setWithOptionalExpiry(userCodeKeyFor(payload.userCode), id, expiresIn)
     }
     if (payload.uid) {
-      await this.setLookup(uidKeyFor(payload.uid), id, expiresIn)
+      await this.setWithOptionalExpiry(uidKeyFor(payload.uid), id, expiresIn)
     }
   }
 
@@ -150,11 +147,11 @@ class RedisAdapter {
     }
   }
 
-  async setLookup (lookupKey, id, expiresIn) {
+  async setWithOptionalExpiry (key, value, expiresIn) {
     if (expiresIn) {
-      await this.redis.set(lookupKey, id, 'EX', Math.ceil(expiresIn))
+      await this.redis.set(key, value, 'EX', Math.ceil(expiresIn))
     } else {
-      await this.redis.set(lookupKey, id)
+      await this.redis.set(key, value)
     }
   }
 }

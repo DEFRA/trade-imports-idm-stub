@@ -84,13 +84,13 @@ describe('RedisAdapter#consume', () => {
   it('marks a consumable instance consumed and keeps its expiry', async () => {
     const adapter = new RedisAdapter('AuthorizationCode', testRedis())
     await adapter.upsert('code-1', { grantId: 'grant-consume' }, 60)
-    const before = Math.floor(Date.now() / 1000)
+    const secondsBeforeConsume = Math.floor(Date.now() / 1000)
 
     await adapter.consume('code-1')
 
     const consumedCode = await adapter.find('code-1')
     assert.equal(consumedCode.grantId, 'grant-consume')
-    assert.ok(consumedCode.consumed >= before)
+    assert.ok(consumedCode.consumed >= secondsBeforeConsume)
     assert.ok(await testRedis().ttl('AuthorizationCode:code-1') > 0)
   })
 
@@ -129,13 +129,23 @@ describe('RedisAdapter#revokeByGrantId', () => {
     assert.equal(await testRedis().exists('grant:grant-revoked'), 0)
   })
 
-  it('keeps the grant record for as long as its longest-lived instance', async () => {
+  it('keeps the grant record for as long as its longest-lived instance, added first', async () => {
     const accessTokens = new RedisAdapter('AccessToken', testRedis())
     const refreshTokens = new RedisAdapter('RefreshToken', testRedis())
 
-    await refreshTokens.upsert('refresh-long', { grantId: 'grant-ttl' }, 600)
-    await accessTokens.upsert('access-short', { grantId: 'grant-ttl' }, 60)
+    await refreshTokens.upsert('refresh-long-first', { grantId: 'grant-longest-first' }, 600)
+    await accessTokens.upsert('access-short-second', { grantId: 'grant-longest-first' }, 60)
 
-    assert.ok(await testRedis().ttl('grant:grant-ttl') > 60)
+    assert.ok(await testRedis().ttl('grant:grant-longest-first') > 60)
+  })
+
+  it('keeps the grant record for as long as its longest-lived instance, added last', async () => {
+    const accessTokens = new RedisAdapter('AccessToken', testRedis())
+    const refreshTokens = new RedisAdapter('RefreshToken', testRedis())
+
+    await accessTokens.upsert('access-short-first', { grantId: 'grant-longest-last' }, 60)
+    await refreshTokens.upsert('refresh-long-second', { grantId: 'grant-longest-last' }, 600)
+
+    assert.ok(await testRedis().ttl('grant:grant-longest-last') > 60)
   })
 })

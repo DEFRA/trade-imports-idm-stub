@@ -162,7 +162,8 @@ test, which is skipped without it).
 ## Running more than one instance
 
 Every instance must hold the same signing key and cookie keys, and share one
-Redis. Against a Redis cluster (`USE_SINGLE_INSTANCE_CACHE` is `false`, as in
+Redis. Every Redis command the stub sends names one key, so it works against a
+Redis cluster as well as a single instance. Against a Redis cluster (`USE_SINGLE_INSTANCE_CACHE` is `false`, as in
 CDP), the stub refuses to start unless both `SIGNING_KEY` and
 `OIDC_COOKIE_KEYS` are set. Against a single Redis (`compose.yml`, the
 workspace stack, the tests), either can be left unset: the stub then signs
