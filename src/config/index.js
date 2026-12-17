@@ -48,11 +48,17 @@ const parseClientsFromEnv = () => {
   if (!clientsJson) {
     return []
   }
+  const notAnArrayMessage = 'OIDC_CLIENTS must be a JSON array of clients'
+  let clients
   try {
-    return JSON.parse(clientsJson)
+    clients = JSON.parse(clientsJson)
   } catch (error) {
-    throw new Error('OIDC_CLIENTS must be a JSON array of clients', { cause: error })
+    throw new Error(notAnArrayMessage, { cause: error })
   }
+  if (!Array.isArray(clients)) {
+    throw new Error(notAnArrayMessage)
+  }
+  return clients
 }
 
 const useSingleInstanceCache = parseBooleanSetting('USE_SINGLE_INSTANCE_CACHE', process.env.USE_SINGLE_INSTANCE_CACHE, !isProduction)

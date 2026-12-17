@@ -49,7 +49,7 @@ what differs.
   named as the file, not as `SEED_FILE_PATH`.
 - Against a Redis cluster the stub refuses to start without `SIGNING_KEY` and
   `OIDC_COOKIE_KEYS` (see [Running more than one instance](#running-more-than-one-instance)).
-- A malformed `OIDC_CLIENTS`, or a token or session lifetime that is not a
+- An `OIDC_CLIENTS` that is not a JSON array, or a token or session lifetime that is not a
   positive whole number, stops start-up with the setting named. Upstream
   starts with no clients, or passes the value to oidc-provider.
 - `DELETE /cache/accounts` and `DELETE /cache/auth-context` need the Admin API

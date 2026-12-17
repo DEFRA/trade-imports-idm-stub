@@ -18,6 +18,13 @@ describe('OIDC client configuration', () => {
       (error) => error.message === 'OIDC_CLIENTS must be a JSON array of clients' && error.cause instanceof SyntaxError
     )
   })
+
+  it('refuses to start when OIDC_CLIENTS is JSON but not an array, naming the setting', async () => {
+    await assert.rejects(
+      loadConfigWithSettings({ OIDC_CLIENTS: '{"client_id":"foo","client_secret":"bar"}' }),
+      { message: 'OIDC_CLIENTS must be a JSON array of clients' }
+    )
+  })
 })
 
 describe('OIDC lifetime configuration', () => {
