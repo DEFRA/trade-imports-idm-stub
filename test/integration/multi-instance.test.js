@@ -13,7 +13,7 @@ const redirectUri = 'http://localhost:3001/cb'
 const policy = 'b2c_1a_signupsignin'
 const serviceId = 'b6f7b9be-4b3e-4b1a-9c3a-111111111111'
 
-function alternatingInstances () {
+function roundRobinUrlRewriter () {
   const baseUrls = [firstBaseUrl, secondBaseUrl]
   let requestCount = 0
   return (url) => {
@@ -33,7 +33,7 @@ async function postForm (url, fields) {
   })
 }
 
-async function signInAcrossInstances (metadata, onNextInstance) {
+async function signInAcrossInstances (metadata, toNextInstance) {
   const jar = new Map()
   const codeVerifier = generateCodeVerifier()
   const state = `state-${crypto.randomUUID()}`
@@ -50,16 +50,16 @@ async function signInAcrossInstances (metadata, onNextInstance) {
     nonce: `nonce-${crypto.randomUUID()}`
   }).toString()
 
-  let response = await fetch(onNextInstance(authUrl), { redirect: 'manual' })
+  let response = await fetch(toNextInstance(authUrl), { redirect: 'manual' })
   assert.equal(response.status, 303)
   updateCookies(jar, response)
   const interactionPath = new URL(response.headers.get('location'), firstBaseUrl).pathname
 
-  response = await fetch(onNextInstance(interactionPath), { headers: { cookie: cookieHeader(jar) } })
+  response = await fetch(toNextInstance(interactionPath), { headers: { cookie: cookieHeader(jar) } })
   assert.equal(response.status, 200)
   assert.match(await response.text(), /name="username"/)
 
-  response = await fetch(onNextInstance(`${interactionPath}/login`), {
+  response = await fetch(toNextInstance(`${interactionPath}/login`), {
     method: 'POST',
     redirect: 'manual',
     headers: { cookie: cookieHeader(jar), 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -71,7 +71,7 @@ async function signInAcrossInstances (metadata, onNextInstance) {
   const providerOrigins = new Set([firstBaseUrl, secondBaseUrl].map((baseUrl) => new URL(baseUrl).origin))
   let location = new URL(response.headers.get('location'), firstBaseUrl)
   while (providerOrigins.has(location.origin)) {
-    response = await fetch(onNextInstance(location), { redirect: 'manual', headers: { cookie: cookieHeader(jar) } })
+    response = await fetch(toNextInstance(location), { redirect: 'manual', headers: { cookie: cookieHeader(jar) } })
     assert.equal(response.status, 303)
     updateCookies(jar, response)
     location = new URL(response.headers.get('location'), firstBaseUrl)
@@ -83,14 +83,14 @@ async function signInAcrossInstances (metadata, onNextInstance) {
 }
 
 test('a sign-in moves between instances at every step and its tokens verify against either instance\'s keys', { skip: secondBaseUrl === undefined && 'TEST_SECOND_BASE_URL is not set' }, async () => {
-  const onNextInstance = alternatingInstances()
-  const metadataResponse = await fetch(onNextInstance(`/${policy}/.well-known/openid-configuration`))
+  const toNextInstance = roundRobinUrlRewriter()
+  const metadataResponse = await fetch(toNextInstance(`/${policy}/.well-known/openid-configuration`))
   assert.equal(metadataResponse.status, 200)
   const metadata = await metadataResponse.json()
 
-  const { code, codeVerifier } = await signInAcrossInstances(metadata, onNextInstance)
+  const { code, codeVerifier } = await signInAcrossInstances(metadata, toNextInstance)
 
-  const tokenResponse = await postForm(onNextInstance(metadata.token_endpoint), {
+  const tokenResponse = await postForm(toNextInstance(metadata.token_endpoint), {
     grant_type: 'authorization_code',
     client_id: clientId,
     client_secret: clientSecret,
@@ -108,7 +108,7 @@ test('a sign-in moves between instances at every step and its tokens verify agai
     assert.equal(payload.serviceId, serviceId)
   }
 
-  const refreshResponse = await postForm(onNextInstance(metadata.token_endpoint), {
+  const refreshResponse = await postForm(toNextInstance(metadata.token_endpoint), {
     grant_type: 'refresh_token',
     client_id: clientId,
     client_secret: clientSecret,

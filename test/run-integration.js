@@ -1,10 +1,3 @@
-// Orchestrates integration tests:
-// - starts a throwaway Redis
-// - starts two stub instances sharing it, one signing key and one set of cookie keys
-// - waits for both to be ready
-// - runs tests
-// - cleans up
-
 import { spawn } from 'node:child_process'
 import { generateKeyPairSync } from 'node:crypto'
 import { once } from 'node:events'
@@ -19,7 +12,6 @@ const secondBaseUrl = `http://localhost:${secondPort}`
 
 process.env.TEST_BASE_URL = firstBaseUrl
 process.env.TEST_SECOND_BASE_URL = secondBaseUrl
-// Dedicated, non-secret client registered only for headless integration test runs
 process.env.CLIENT_ID ??= 'integration-test-client'
 process.env.CLIENT_SECRET ??= 'integration-test-secret'
 process.env.ADMIN_API_KEY ??= 'integration-test-admin-key'
