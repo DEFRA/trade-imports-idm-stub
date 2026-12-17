@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { after, before } from 'node:test'
 import { GenericContainer } from 'testcontainers'
 
-import { buildRedisClient } from '../../src/db/client.js'
+import { buildRedisClient } from '../../src/db/index.js'
 
 export async function startRedis () {
   const redisImage = 'redis:7.2.3-alpine3.18'

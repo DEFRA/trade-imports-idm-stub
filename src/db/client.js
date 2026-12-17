@@ -1,18 +1,18 @@
-/**
- * Redis client singleton
- * Provides a single persistent connection to Redis for the app lifetime
- */
-
 import { Cluster, Redis } from 'ioredis'
 import config from '../config/index.js'
 import logger from '../logging/logger.js'
 
-const db = 0
+let appRedisClient = null
 
-let redisClient = null
+export function describeRedisEndpoint ({ host, port, useSingleInstanceCache, useTLS }) {
+  const mode = useSingleInstanceCache ? 'single instance' : 'cluster'
+  return `${mode} ${host}:${port}${useTLS ? ' over TLS' : ''}`
+}
 
 /**
- * Build a Redis client: a single instance locally, a cluster with credentials and TLS in CDP
+ * Build a Redis client from the redis section of the app config: a single instance when
+ * useSingleInstanceCache is true, else a cluster. A username adds credentials, and useTLS adds
+ * TLS, to either kind.
  * @param {object} redisConfig - The redis section of the app config
  * @returns {Redis|Cluster}
  */
@@ -22,45 +22,37 @@ export function buildRedisClient (redisConfig) {
     ? {}
     : { username: redisConfig.username, password: redisConfig.password }
   const tls = redisConfig.useTLS ? { tls: {} } : {}
+  const connectionOptions = { enableReadyCheck: false, ...credentials, ...tls }
 
   const client = redisConfig.useSingleInstanceCache
-    ? new Redis({ port, host, db, keyPrefix, enableReadyCheck: false, ...credentials, ...tls })
+    ? new Redis({ host, port, keyPrefix, ...connectionOptions })
     : new Cluster([{ host, port }], {
       keyPrefix,
       slotsRefreshTimeout: 10000,
       dnsLookup: (address, callback) => callback(null, address),
-      redisOptions: { db, enableReadyCheck: false, ...credentials, ...tls }
+      redisOptions: connectionOptions
     })
 
+  const endpoint = describeRedisEndpoint(redisConfig)
   client.on('connect', () => {
-    logger.info('Connected to Redis server')
+    logger.info(`Connected to Redis ${endpoint}`)
   })
-
   client.on('error', (error) => {
-    logger.error({ err: error }, 'Redis connection error')
+    logger.error({ err: error }, `Redis connection error on ${endpoint}`)
   })
 
   return client
 }
 
 /**
- * Get or create the app's Redis client
+ * The app's Redis client, built from the app config on the first call
  * @returns {Redis|Cluster}
  */
-export function getRedisClient () {
-  redisClient ??= buildRedisClient(config.redis)
-  return redisClient
+export function redisClient () {
+  appRedisClient ??= buildRedisClient(config.redis)
+  return appRedisClient
 }
 
-/**
- * Get the Redis client if one has been created
- * @returns {Redis|Cluster|null}
- */
-export function getClient () {
-  return redisClient
-}
-
-export default {
-  getRedisClient,
-  getClient
+export function builtRedisClient () {
+  return appRedisClient
 }

@@ -17,5 +17,5 @@ export function newAccount (overrides = {}) {
 }
 
 export function createTestAccountRepository (redis) {
-  return createAccountRepository({ getRedisClient: () => redis, cache: createCache({ maxEntries: 20 }) })
+  return createAccountRepository({ redisClient: () => redis, cache: createCache({ maxEntries: 20 }) })
 }

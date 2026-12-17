@@ -7,7 +7,7 @@
 
 import { createCache } from '../cache/cache.js'
 import config from '../config/index.js'
-import { getRedisClient } from '../db/client.js'
+import { redisClient } from '../db/index.js'
 
 function authContextKeyFor (grantId) {
   return `authContext:${grantId}`
@@ -16,13 +16,13 @@ function authContextKeyFor (grantId) {
 /**
  * Create an auth context repository
  * @param {object} [options]
- * @param {Function} [options.getRedisClient]
+ * @param {Function} [options.redisClient]
  * @param {object} [options.cache]
  * @param {number} [options.ttlSeconds]
  * @returns {object}
  */
 export function createAuthContextRepository ({
-  getRedisClient: getRedis = getRedisClient,
+  redisClient: getRedis = redisClient,
   cache = createCache({ maxEntries: config.authContextCache.maxEntries }),
   ttlSeconds = config.oidc.ttl.refreshTokenSeconds
 } = {}) {

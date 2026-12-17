@@ -11,7 +11,7 @@ const connect = useTestRedis()
 
 function createTestRepository ({ cache = createCache({ maxEntries: 10 }), ttlSeconds = 60 } = {}) {
   const redis = connect()
-  const repository = createAuthContextRepository({ getRedisClient: () => redis, cache, ttlSeconds })
+  const repository = createAuthContextRepository({ redisClient: () => redis, cache, ttlSeconds })
   return { repository, redis }
 }
 
@@ -94,7 +94,7 @@ describe('auth context repository', () => {
         throw new Error('write failed')
       }
     }
-    const repository = createAuthContextRepository({ getRedisClient: () => failingRedis, cache, ttlSeconds: 60 })
+    const repository = createAuthContextRepository({ redisClient: () => failingRedis, cache, ttlSeconds: 60 })
 
     await assert.rejects(repository.save('grant-1', { serviceId: 'new' }), /write failed/)
     assert.equal(await repository.findByGrantId('grant-1'), cachedContext)
@@ -106,7 +106,7 @@ describe('auth context repository', () => {
     const redis = connect()
 
     try {
-      const repository = createAuthContextRepository({ getRedisClient: () => redis })
+      const repository = createAuthContextRepository({ redisClient: () => redis })
       await repository.save('grant-1', { serviceId: 'service-1' })
       await repository.save('grant-2', { serviceId: 'service-2' })
       await repository.findByGrantId('grant-1')

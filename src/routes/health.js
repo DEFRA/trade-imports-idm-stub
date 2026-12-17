@@ -1,4 +1,4 @@
-import { getRedisClient } from '../db/index.js'
+import { redisClient } from '../db/index.js'
 import logger from '../logging/logger.js'
 
 export const platformHealthRoute = {
@@ -22,7 +22,7 @@ export const readinessRoute = {
   path: '/health/ready',
   handler: async (request, h) => {
     try {
-      await getRedisClient().ping()
+      await redisClient().ping()
       return h.response({ status: 'ready', database: 'connected' }).code(200)
     } catch (error) {
       logger.warn({ err: error }, 'Readiness check failed: Redis did not answer')

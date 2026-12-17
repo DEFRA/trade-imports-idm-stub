@@ -22,10 +22,10 @@ process.env.USE_SINGLE_INSTANCE_CACHE = 'true'
 process.env.REDIS_TLS = 'false'
 
 const { default: healthRoutes } = await import('../../../src/routes/health.js')
-const { getClient } = await import('../../../src/db/index.js')
+const { redisClient } = await import('../../../src/db/index.js')
 
 after(() => {
-  getClient()?.disconnect()
+  redisClient().disconnect()
   for (const socket of sockets) {
     socket.destroy()
   }

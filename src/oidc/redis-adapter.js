@@ -1,4 +1,4 @@
-import { getRedisClient } from '../db/index.js'
+import { redisClient } from '../db/index.js'
 
 const grantable = new Set([
   'AccessToken',
@@ -28,7 +28,7 @@ class RedisAdapter {
    * @param {string} name - The oidc-provider model name
    * @param {import('ioredis').Redis|import('ioredis').Cluster} [redis]
    */
-  constructor (name, redis = getRedisClient()) {
+  constructor (name, redis = redisClient()) {
     this.name = name
     this.redis = redis
   }

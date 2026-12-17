@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { createCache } from '../cache/cache.js'
 import config from '../config/index.js'
-import { getRedisClient } from '../db/client.js'
+import { redisClient } from '../db/index.js'
 
 const ACCOUNT_SUBS_KEY = 'accounts'
 
@@ -46,12 +46,12 @@ function newAccountId () {
 /**
  * Create an account repository
  * @param {object} [options]
- * @param {Function} [options.getRedisClient] - Returns the Redis client the accounts live in
+ * @param {Function} [options.redisClient] - Returns the Redis client the accounts live in
  * @param {object} [options.cache] - The cache that holds accounts read from Redis
  * @returns {object}
  */
 export function createAccountRepository ({
-  getRedisClient: getRedis = getRedisClient,
+  redisClient: getRedis = redisClient,
   cache = createCache({ maxEntries: config.accountCache.maxEntries })
 } = {}) {
   function cachedAccountKeyFor (id) {

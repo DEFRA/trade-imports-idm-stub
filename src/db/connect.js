@@ -1,8 +1,5 @@
-/**
- * Redis connection lifecycle management
- */
-
-import { getClient, getRedisClient } from './client.js'
+import config from '../config/index.js'
+import { builtRedisClient, describeRedisEndpoint, redisClient } from './client.js'
 import logger from '../logging/logger.js'
 
 /**
@@ -10,11 +7,12 @@ import logger from '../logging/logger.js'
  * @returns {Promise<void>}
  */
 export async function connect () {
+  const endpoint = describeRedisEndpoint(config.redis)
   try {
-    await getRedisClient().ping()
-    logger.info('Connected to Redis successfully')
+    await redisClient().ping()
+    logger.info(`Redis answered at start-up on ${endpoint}`)
   } catch (error) {
-    logger.error({ err: error }, 'Failed to connect to Redis')
+    logger.error({ err: error }, `Redis did not answer at start-up on ${endpoint}`)
     throw error
   }
 }
@@ -25,7 +23,7 @@ export async function connect () {
  */
 export async function disconnect () {
   try {
-    const client = getClient()
+    const client = builtRedisClient()
     if (client) {
       await client.quit()
       logger.info('Disconnected from Redis')
@@ -33,9 +31,4 @@ export async function disconnect () {
   } catch (error) {
     logger.error({ err: error }, 'Error disconnecting from Redis')
   }
-}
-
-export default {
-  connect,
-  disconnect
 }
