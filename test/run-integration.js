@@ -3,6 +3,7 @@ import { generateKeyPairSync } from 'node:crypto'
 import { once } from 'node:events'
 import { setTimeout as delay } from 'node:timers/promises'
 
+import { adminApiKey, integrationClient } from './integration/support/oidc-client.js'
 import { startRedis } from './support/redis.js'
 
 const firstPort = Number(process.env.TEST_PORT ?? 3300)
@@ -12,9 +13,6 @@ const secondBaseUrl = `http://localhost:${secondPort}`
 
 process.env.TEST_BASE_URL = firstBaseUrl
 process.env.TEST_SECOND_BASE_URL = secondBaseUrl
-process.env.CLIENT_ID ??= 'integration-test-client'
-process.env.CLIENT_SECRET ??= 'integration-test-secret'
-process.env.ADMIN_API_KEY ??= 'integration-test-admin-key'
 
 function generateSigningKey () {
   const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
@@ -34,11 +32,12 @@ function stubEnvironment ({ redis, port, signingKey }) {
     LOG_LEVEL: process.env.LOG_LEVEL ?? 'warn',
     SEED_FILE_PATH: 'data/accounts.development.json',
     OIDC_COOKIE_KEYS: 'integration-test-cookie-key',
+    ADMIN_API_KEY: adminApiKey,
     OIDC_CLIENTS: JSON.stringify([{
-      client_id: process.env.CLIENT_ID,
-      client_secret: process.env.CLIENT_SECRET,
-      redirect_uris: ['http://localhost:3001/cb'],
-      post_logout_redirect_uris: ['http://localhost:3001/logout']
+      client_id: integrationClient.clientId,
+      client_secret: integrationClient.clientSecret,
+      redirect_uris: [integrationClient.redirectUri],
+      post_logout_redirect_uris: [integrationClient.postLogoutRedirectUri]
     }])
   }
 }
@@ -81,7 +80,7 @@ async function waitForReadiness (baseUrl) {
 
 function runIntegrationTests () {
   return new Promise((resolve, reject) => {
-    const tests = spawn(process.execPath, ['--test', 'test/integration/*.test.js'], { stdio: 'inherit' })
+    const tests = spawn('npm', ['run', 'test:integration'], { stdio: 'inherit' })
     tests.on('error', reject)
     tests.on('exit', (code) => resolve(code ?? 1))
   })

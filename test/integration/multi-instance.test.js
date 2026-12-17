@@ -3,15 +3,19 @@ import crypto from 'node:crypto'
 import test from 'node:test'
 import { createRemoteJWKSet, jwtVerify } from 'jose'
 
-import { cookieHeader, generateCodeChallenge, generateCodeVerifier, updateCookies } from './support/oidc-client.js'
+import {
+  cookieHeader,
+  generateCodeChallenge,
+  generateCodeVerifier,
+  integrationClient,
+  policy,
+  serviceId,
+  updateCookies
+} from './support/oidc-client.js'
 
 const firstBaseUrl = process.env.TEST_BASE_URL || 'http://localhost:3000'
 const secondBaseUrl = process.env.TEST_SECOND_BASE_URL
-const clientId = process.env.CLIENT_ID || 'integration-test-client'
-const clientSecret = process.env.CLIENT_SECRET || 'integration-test-secret'
-const redirectUri = 'http://localhost:3001/cb'
-const policy = 'b2c_1a_signupsignin'
-const serviceId = 'b6f7b9be-4b3e-4b1a-9c3a-111111111111'
+const { clientId, clientSecret, redirectUri } = integrationClient
 
 function roundRobinUrlRewriter () {
   const baseUrls = [firstBaseUrl, secondBaseUrl]

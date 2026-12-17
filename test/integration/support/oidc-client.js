@@ -1,5 +1,15 @@
 import crypto from 'node:crypto'
 
+export const integrationClient = {
+  clientId: process.env.CLIENT_ID || 'integration-test-client',
+  clientSecret: process.env.CLIENT_SECRET || 'integration-test-secret',
+  redirectUri: 'http://localhost:3001/cb',
+  postLogoutRedirectUri: 'http://localhost:3001/logout'
+}
+export const adminApiKey = process.env.ADMIN_API_KEY || 'integration-test-admin-key'
+export const policy = 'b2c_1a_signupsignin'
+export const serviceId = 'b6f7b9be-4b3e-4b1a-9c3a-111111111111'
+
 export function generateCodeVerifier () {
   return crypto.randomBytes(32).toString('base64url')
 }
