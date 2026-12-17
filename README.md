@@ -68,7 +68,7 @@ reapplied:
 
 ## Running it
 
-You need Node.js 24 (`nvm use`) and Docker.
+You need Node.js 26 (`nvm use`) and Docker.
 
 The whole thing in Docker, with Redis and the development accounts from
 [`data/accounts.development.json`](data/accounts.development.json):

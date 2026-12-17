@@ -1,4 +1,4 @@
-ARG PARENT_VERSION=3.2.8-node24.22.3
+ARG PARENT_VERSION=3.2.8-node26.13.1
 ARG PORT=3000
 ARG PORT_DEBUG=9229
 ARG INCLUDE_DEV_DATA=false
@@ -30,12 +30,6 @@ RUN npm run build
 
 CMD [ "npm", "run", "dev" ]
 
-FROM development AS production_build
-
-ENV NODE_ENV=production
-
-RUN npm run build
-
 FROM defradigital/node:${PARENT_VERSION} AS production
 ARG PARENT_VERSION
 LABEL uk.gov.defra.ffc.parent-image=defradigital/node:${PARENT_VERSION}
@@ -48,10 +42,10 @@ USER root
 RUN apk add --no-cache curl
 USER node
 
-COPY --from=production_build /home/node/package*.json ./
-COPY --from=production_build /home/node/src ./src/
-COPY --from=production_build /home/node/public ./public/
-COPY --from=production_build /home/node/data ./data/
+COPY --from=development /home/node/package*.json ./
+COPY --from=development /home/node/src ./src/
+COPY --from=development /home/node/public ./public/
+COPY --from=development /home/node/data ./data/
 
 RUN npm ci --omit=dev --ignore-scripts
 
