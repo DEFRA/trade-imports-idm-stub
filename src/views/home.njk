@@ -1,0 +1,11 @@
+{% extends "layouts/default.njk" %}
+
+{% block content %}
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+      <h1 class="govuk-heading-xl">{{ heading }}</h1>
+      <p class="govuk-body-l">A stub of Defra Customer Identity (IDM) sign-in, for testing the trade imports services. It is not a real identity service.</p>
+      <p class="govuk-body">Services find its sign-in endpoints at <code>/&lt;policy&gt;/.well-known/openid-configuration</code>, for example <code>/b2c_1a_signupsignin/.well-known/openid-configuration</code>.</p>
+    </div>
+  </div>
+{% endblock %}
