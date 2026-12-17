@@ -34,10 +34,40 @@ what differs.
   oidc-provider's sessions, grants, codes and tokens go through a Redis
   adapter (`src/oidc/redis-adapter.js`) and expire through Redis expiry.
   Accounts and auth contexts are in Redis behind the same repository
-  functions, so the handlers and the Admin API are unchanged. The Cosmos DB
-  and index code is gone.
+  functions. The Cosmos DB and index code is gone.
+- Two accounts may share a CRN: signing in with it finds whichever account
+  still holds it, after the other is deleted or moves to another CRN.
+- A duplicate account is signalled by `DuplicateAccountError`, which the Admin
+  API (`src/handlers/admin.js`) recognises by type, not by MongoDB's error
+  number 11000.
 - The seed file adds an account only when no account has its sub, so
-  instances starting together add each account once.
+  instances starting together add each account once. An account whose email,
+  contactId or uniqueReference another account holds is skipped with a
+  warning, and the accounts after it are still added.
+- `scripts/upload-accounts.js` names the account it could not write and how
+  many it had written, and always closes Redis. An unreadable accounts file is
+  named as the file, not as `SEED_FILE_PATH`.
+- Against a Redis cluster the stub refuses to start without `SIGNING_KEY` and
+  `OIDC_COOKIE_KEYS` (see [Running more than one instance](#running-more-than-one-instance)).
+- A malformed `OIDC_CLIENTS`, or a token or session lifetime that is not a
+  positive whole number, stops start-up with the setting named. Upstream
+  starts with no clients, or passes the value to oidc-provider.
+- `DELETE /cache/accounts` and `DELETE /cache/auth-context` need the Admin API
+  key, as the account routes do. Each clear is logged, and so is each Admin
+  API call refused for a missing or wrong key.
+- In production the logs are ECS, as CDP's Node template writes them, with
+  `trace.id` from the `x-cdp-request-id` header on every line. Query strings
+  (which carry `id_token_hint` on sign-out) are redacted, `/health`,
+  `/health/live` and `/health/ready` write no access line, and oidc-provider
+  event lines carry the event in the message rather than in fields of their
+  own.
+- `/health/ready` answers 503 without the Redis error text, which stays in the
+  log.
+- The page at `/` says what the stub is, in place of upstream's starter text
+  and its button to nowhere.
+- `scripts/test-oidc-auth-code-flow.js` stops with exit code 1 when the state
+  that comes back differs from the one sent. Upstream prints the mismatch and
+  reports success.
 - oidc-provider's cookie keys come from `OIDC_COOKIE_KEYS`. Upstream sets none,
   so its cookies are unsigned.
 - `GET /health` answers for CDP, and the image's health check exits. Upstream's
@@ -62,8 +92,8 @@ so a newer upstream commit can be copied over them and the changes above
 reapplied:
 
 1. Clone upstream and check out the new commit.
-2. Diff its `src/`, `test/`, `data/` and `scripts/` against `bd74cc0`'s, and
-   apply that diff here.
+2. Diff its `src/`, `test/`, `data/`, `scripts/` and `requests/` against
+   `bd74cc0`'s, and apply that diff here.
 3. Update the commit named in this section.
 
 ## Running it
@@ -112,8 +142,11 @@ and says which account failed and how many it had written.
 ### Settings this copy adds
 
 Upstream's settings (`PUBLIC_URL`, `OIDC_CLIENTS`, `ADMIN_API_KEY`,
-`SIGNING_KEY`, the lifetimes, caches and logging) are unchanged; see its
-README. Its `MONGO_*` settings are gone. These are new:
+`SIGNING_KEY`, the lifetimes, caches and logging) mean what they mean
+upstream; see its README. What this copy checks on top is in the list above:
+`SIGNING_KEY` is required against a Redis cluster, and a malformed
+`OIDC_CLIENTS` or lifetime stops start-up. Its `MONGO_*` settings are gone.
+These are new:
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -184,8 +217,9 @@ openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 | base64 | tr -d '\
 Each instance keeps a short-lived, in-process cache of accounts
 (`ACCOUNT_CACHE_TTL_MS`, 30 seconds by default) and of auth contexts. An Admin
 API change reaches the other instances only when their cache entries expire.
-`DELETE /cache/accounts` and `DELETE /cache/auth-context` clear the cache of
-the one instance that answers. This does not matter while accounts come only
+`DELETE /cache/accounts` and `DELETE /cache/auth-context`, sent with the Admin
+API key in the `api-key` header, clear the cache of the one instance that
+answers. This does not matter while accounts come only
 from the seed file.
 
 ## Licence
