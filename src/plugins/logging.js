@@ -3,7 +3,6 @@ import HapiPino from 'hapi-pino'
 import { logger, redactPaths } from '../logging/logger.js'
 
 const tracingHeader = 'x-cdp-request-id'
-const healthPaths = new Set(['/health', '/health/live', '/health/ready'])
 
 function requestBindings (request) {
   const traceId = request.headers[tracingHeader]
@@ -11,6 +10,8 @@ function requestBindings (request) {
 }
 
 export default async function (server) {
+  const healthPaths = new Set(['/health', '/health/live', '/health/ready'])
+
   await server.register({
     plugin: tracing.plugin,
     options: { tracingHeader }
