@@ -19,7 +19,7 @@
  * USAGE:
  *
  *   Prerequisites:
- *   - Node.js 24+ installed
+ *   - Node.js 26.15.1 or later installed
  *   - OIDC stub server running on http://localhost:3000
  *   - CLIENT_SECRET environment variable set
  *
