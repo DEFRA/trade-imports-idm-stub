@@ -58,5 +58,196 @@
         "enrolmentRequestCount": 0
       }
     ]
+  },
+  {
+    "sub": "c0a1b2c3-0001-4000-8000-000000000001",
+    "email": "ins-contract.employee@example.test",
+    "firstName": "Eve",
+    "lastName": "Employee",
+    "contactId": "c0a1b2c3-0001-4000-8000-0000000000c1",
+    "loa": 1,
+    "aal": 1,
+    "amr": "scp",
+    "relationships": [
+      {
+        "relationshipId": "c0a1b2c3-0001-4000-8000-0000000000a1",
+        "organisationId": "c0a1b2c3-0001-4000-8000-0000000000b1",
+        "organisationName": "INS Contract Test Ltd",
+        "organisationLoa": 1,
+        "relationship": "Employee",
+        "relationshipLoa": 1,
+        "roles": [
+          {
+            "serviceId": "b6f7b9be-4b3e-4b1a-9c3a-111111111111",
+            "roleName": "Notifier",
+            "status": 3
+          }
+        ],
+        "enrolmentRequestCount": 0
+      }
+    ]
+  },
+  {
+    "sub": "c0a1b2c3-0002-4000-8000-000000000002",
+    "email": "ins-contract.citizen@example.test",
+    "firstName": "Cora",
+    "lastName": "Citizen",
+    "contactId": "c0a1b2c3-0002-4000-8000-0000000000c2",
+    "loa": 1,
+    "aal": 1,
+    "amr": "scp",
+    "relationships": [
+      {
+        "relationshipId": "c0a1b2c3-0002-4000-8000-0000000000a2",
+        "relationship": "Citizen",
+        "relationshipLoa": 0,
+        "roles": [
+          {
+            "serviceId": "b6f7b9be-4b3e-4b1a-9c3a-111111111111",
+            "roleName": "Notifier",
+            "status": 3
+          }
+        ],
+        "enrolmentRequestCount": 0
+      }
+    ]
+  },
+  {
+    "sub": "c0a1b2c3-0003-4000-8000-000000000003",
+    "email": "ins-contract.employee-several-roles@example.test",
+    "firstName": "Sam",
+    "lastName": "Employee",
+    "contactId": "c0a1b2c3-0003-4000-8000-0000000000c3",
+    "loa": 1,
+    "aal": 1,
+    "amr": "scp",
+    "relationships": [
+      {
+        "relationshipId": "c0a1b2c3-0003-4000-8000-0000000000a3",
+        "organisationId": "c0a1b2c3-0003-4000-8000-0000000000b3",
+        "organisationName": "INS Contract Test Ltd",
+        "organisationLoa": 1,
+        "relationship": "Employee",
+        "relationshipLoa": 1,
+        "roles": [
+          {
+            "serviceId": "b6f7b9be-4b3e-4b1a-9c3a-111111111111",
+            "roleName": "Notifier",
+            "status": 3
+          },
+          {
+            "serviceId": "b6f7b9be-4b3e-4b1a-9c3a-111111111111",
+            "roleName": "Reader",
+            "status": 3
+          },
+          {
+            "serviceId": "b6f7b9be-4b3e-4b1a-9c3a-222222222222",
+            "roleName": "Finance Officer",
+            "status": 3
+          }
+        ],
+        "enrolmentRequestCount": 0
+      }
+    ]
+  },
+  {
+    "sub": "c0a1b2c3-0004-4000-8000-000000000004",
+    "email": "ins-contract.citizen-several-roles@example.test",
+    "firstName": "Sol",
+    "lastName": "Citizen",
+    "contactId": "c0a1b2c3-0004-4000-8000-0000000000c4",
+    "loa": 1,
+    "aal": 1,
+    "amr": "scp",
+    "relationships": [
+      {
+        "relationshipId": "c0a1b2c3-0004-4000-8000-0000000000a4",
+        "relationship": "Citizen",
+        "relationshipLoa": 0,
+        "roles": [
+          {
+            "serviceId": "b6f7b9be-4b3e-4b1a-9c3a-111111111111",
+            "roleName": "Notifier",
+            "status": 3
+          },
+          {
+            "serviceId": "b6f7b9be-4b3e-4b1a-9c3a-111111111111",
+            "roleName": "Reader",
+            "status": 3
+          },
+          {
+            "serviceId": "b6f7b9be-4b3e-4b1a-9c3a-222222222222",
+            "roleName": "Finance Officer",
+            "status": 3
+          }
+        ],
+        "enrolmentRequestCount": 0
+      }
+    ]
+  },
+  {
+    "sub": "c0a1b2c3-0005-4000-8000-000000000005",
+    "email": "ins-contract.employee-two-organisations@example.test",
+    "firstName": "Tom",
+    "lastName": "Employee",
+    "contactId": "c0a1b2c3-0005-4000-8000-0000000000c5",
+    "loa": 1,
+    "aal": 1,
+    "amr": "scp",
+    "relationships": [
+      {
+        "relationshipId": "c0a1b2c3-0005-4000-8000-0000000000a5",
+        "organisationId": "c0a1b2c3-0005-4000-8000-0000000000b5",
+        "organisationName": "INS Contract Test Ltd",
+        "organisationLoa": 1,
+        "relationship": "Employee",
+        "relationshipLoa": 1,
+        "roles": [
+          {
+            "serviceId": "b6f7b9be-4b3e-4b1a-9c3a-111111111111",
+            "roleName": "Notifier",
+            "status": 3
+          },
+          {
+            "serviceId": "b6f7b9be-4b3e-4b1a-9c3a-111111111111",
+            "roleName": "Reader",
+            "status": 3
+          }
+        ],
+        "enrolmentRequestCount": 0
+      },
+      {
+        "relationshipId": "c0a1b2c3-0005-4000-8000-0000000000a6",
+        "organisationId": "c0a1b2c3-0005-4000-8000-0000000000b6",
+        "organisationName": "INS Contract Second Ltd",
+        "organisationLoa": 1,
+        "relationship": "Employee",
+        "relationshipLoa": 1,
+        "roles": [
+          {
+            "serviceId": "b6f7b9be-4b3e-4b1a-9c3a-111111111111",
+            "roleName": "Notifier",
+            "status": 3
+          }
+        ],
+        "enrolmentRequestCount": 0
+      },
+      {
+        "relationshipId": "c0a1b2c3-0005-4000-8000-0000000000a7",
+        "organisationId": "c0a1b2c3-0005-4000-8000-0000000000b7",
+        "organisationName": "INS Contract Other Service Ltd",
+        "organisationLoa": 1,
+        "relationship": "Employee",
+        "relationshipLoa": 1,
+        "roles": [
+          {
+            "serviceId": "b6f7b9be-4b3e-4b1a-9c3a-222222222222",
+            "roleName": "Finance Officer",
+            "status": 3
+          }
+        ],
+        "enrolmentRequestCount": 0
+      }
+    ]
   }
 ]

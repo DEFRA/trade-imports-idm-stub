@@ -103,4 +103,20 @@ describe('seedAccountsFromFile', () => {
     assert.equal(luke.sub, '0000000a-0000-4000-8000-000000000001')
     assert.deepEqual(luke.relationships.map(({ organisationName }) => organisationName), ['Rebels', 'Jedi', 'Empire'])
   })
+
+  it('loads the default seed file holding exactly Luke and the five contract test users', async () => {
+    const repository = createAccountRepository()
+    const { seedFilePath } = await loadConfigWithSettings({})
+
+    await seedAccountsFromFile(seedFilePath, repository)
+
+    assert.deepEqual((await repository.findAll()).map(({ sub }) => sub).sort(), [
+      '0000000a-0000-4000-8000-000000000001',
+      'c0a1b2c3-0001-4000-8000-000000000001',
+      'c0a1b2c3-0002-4000-8000-000000000002',
+      'c0a1b2c3-0003-4000-8000-000000000003',
+      'c0a1b2c3-0004-4000-8000-000000000004',
+      'c0a1b2c3-0005-4000-8000-000000000005'
+    ])
+  })
 })
