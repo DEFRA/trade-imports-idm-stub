@@ -39,9 +39,11 @@ what differs.
   the auth contexts. The Cosmos DB and index code is gone.
 - Two accounts may share a CRN: signing in with it finds the one with the
   lowest sub.
-- A duplicate account is signalled by `DuplicateAccountError`, which the Admin
-  API (`src/handlers/admin.js`) and the seed loader recognise by type, not by
-  MongoDB's error number 11000.
+- A duplicate account is signalled by `DuplicateAccountError`, which the seed
+  loader recognises by type, not by MongoDB's error number 11000.
+- The Admin API answers `GET` only: accounts come only from the seed file.
+  Upstream's `POST`, `PUT`, `PATCH` and `DELETE` account routes, and the
+  repository functions only they use, are not kept.
 - The image always carries the seed file, `data/accounts.json`, and
   `SEED_FILE_PATH` defaults to it. The stub refuses to start, logging the
   file's path and the reason, when the seed file cannot be read, is not a
@@ -55,8 +57,8 @@ what differs.
 - An `OIDC_CLIENTS` that is not a JSON array, or a token or session lifetime that is not a
   positive whole number, stops start-up with the setting named. Upstream
   starts with no clients, or passes the value to oidc-provider.
-- `DELETE /cache/auth-context` needs the Admin API key, as the account routes
-  do. Each clear is logged, and so is each Admin API call refused for a
+- `DELETE /cache/auth-context` needs the Admin API key, as the `GET` account
+  routes do. Each clear is logged, and so is each Admin API call refused for a
   missing or wrong key. Upstream's account cache and `DELETE /cache/accounts`
   are not kept.
 - In production the logs are ECS, as CDP's Node template writes them, with
@@ -147,6 +149,13 @@ The stub refuses to start on a seed file holding two accounts that share a
 sub, email, contactId or uniqueReference, so a clash fails the branch's
 tests.
 
+The seed file holds the users of trade-imports-ins-frontend's IDM contract
+tests, the `ins-contract.*@example.test` accounts, after Luke Skywalker. The
+contract tests write no account: they sign these users in and compare their
+tokens with the claims they expect. Changing one of these accounts means
+changing those expectations, in `contract/idm/stub-accounts.test-support.js`
+in trade-imports-ins-frontend, on a branch of the same name.
+
 [`data/accounts.development.json`](data/accounts.development.json) holds the
 accounts the tests and `compose.yml` use. It is not in the image.
 
@@ -227,9 +236,8 @@ To make a signing key:
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 | base64 | tr -d '\n'
 ```
 
-Each instance holds its own accounts, loaded from the same seed file. An
-account written through the Admin API reaches only the instance that answered,
-and is gone when that instance restarts.
+Each instance holds its own accounts, loaded from the same seed file. The
+Admin API reads them; nothing changes them while the stub runs.
 
 Each instance also keeps a short-lived, in-process cache of auth contexts.
 `DELETE /cache/auth-context`, sent with the Admin API key in the `api-key`

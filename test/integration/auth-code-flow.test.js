@@ -5,14 +5,12 @@ import test from 'node:test'
 import { cookieHeader, decodeJwt, generateCodeChallenge, generateCodeVerifier, updateCookies } from './support/oidc-client.js'
 
 const baseUrl = process.env.TEST_BASE_URL || 'http://localhost:3000'
-const adminApiKey = process.env.ADMIN_API_KEY || 'integration-test-admin-key'
 const clientId = process.env.CLIENT_ID || 'integration-test-client'
 const clientSecret = process.env.CLIENT_SECRET || 'integration-test-secret'
 const redirectUri = 'http://localhost:3001/cb'
 const postLogoutRedirectUri = 'http://localhost:3001/logout'
 const username = process.env.TEST_USERNAME || 'alice.standard@example.com'
 const policy = 'b2c_1a_signupsignin'
-// must be a GUID - matches the seeded alice.standard account's Finance Officer role
 const serviceId = 'b6f7b9be-4b3e-4b1a-9c3a-111111111111'
 
 async function fetchMetadata () {
@@ -155,7 +153,6 @@ test('completes the authorization code + refresh token flow and returns valid cl
   assert.equal(idTokenClaims.serviceId, serviceId)
   assert.deepEqual(idTokenClaims.roles, ['r1b2c3d4-0001-0001-0001-000000000001:Finance Officer:3'])
   assert.equal(idTokenClaims.enrolmentCount, 1)
-  // matches the real Defra CIDM B2C policy's id_token_lifetime_secs
   assert.equal(idTokenClaims.exp - idTokenClaims.iat, 1200)
 
   const refreshedTokenResponse = await refreshTokens(metadata.token_endpoint, tokenResponse.refresh_token)
@@ -163,50 +160,8 @@ test('completes the authorization code + refresh token flow and returns valid cl
   assert.ok(refreshedTokenResponse.id_token)
 })
 
-test('an account created through the Admin API can complete an OIDC sign-in', async () => {
-  const sub = crypto.randomUUID()
-  const email = `admin-flow-${sub}@example.test`
-  const seedAccountResponse = await fetch(`${baseUrl}/admin/accounts/a1b2c3d4-0001-0001-0001-000000000001`, {
-    headers: { 'api-key': adminApiKey }
-  })
-  assert.equal(seedAccountResponse.status, 200)
-  const account = await seedAccountResponse.json()
-  account.sub = sub
-  account.email = email
-  account.contactId = crypto.randomUUID()
-  account.uniqueReference = crypto.randomUUID()
-  delete account._id
-  delete account.createdAt
-  delete account.updatedAt
-
-  try {
-    const createResponse = await fetch(`${baseUrl}/admin/accounts`, {
-      method: 'POST',
-      headers: {
-        'api-key': adminApiKey,
-        'content-type': 'application/json'
-      },
-      body: JSON.stringify(account)
-    })
-    assert.equal(createResponse.status, 201)
-
-    const metadata = await fetchMetadata()
-    const { code, codeVerifier } = await performLogin(metadata, new Map(), { username: email })
-    const tokens = await exchangeCodeForTokens(metadata.token_endpoint, code, codeVerifier)
-    assert.equal(decodeJwt(tokens.id_token).sub, sub)
-    assert.equal(decodeJwt(tokens.id_token).email, email)
-  } finally {
-    const deleteResponse = await fetch(`${baseUrl}/admin/accounts/${sub}`, {
-      method: 'DELETE',
-      headers: { 'api-key': adminApiKey }
-    })
-    assert.ok([204, 404].includes(deleteResponse.status))
-  }
-})
-
 test('narrows relationships and roles to the requested relationshipId', async () => {
   const metadata = await fetchMetadata()
-  // john.multiple has two relationships; only r...005 has a role for this serviceId
   const johnServiceId = 'b6f7b9be-4b3e-4b1a-9c3a-333333333333'
   const johnRelationshipId = 'r1b2c3d4-0001-0001-0001-000000000005'
   const { code, codeVerifier } = await performLogin(metadata, new Map(), {

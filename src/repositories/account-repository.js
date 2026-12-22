@@ -43,21 +43,15 @@ export function createAccountRepository () {
     return [...accountsBySub.values()].filter((account) => indexedValueOf(account, field) === wanted)
   }
 
-  function refuseUniqueFieldsHeldByOthers (account) {
+  function refuseUniqueFieldsTaken (account) {
     for (const { field } of indexedFields.filter(({ unique }) => unique)) {
       if (indexedValueOf(account, field) === undefined) {
         continue
       }
-      if (accountsMatching(field, account[field]).some((holder) => holder.sub !== account.sub)) {
+      if (accountsMatching(field, account[field]).length > 0) {
         throw new DuplicateAccountError(field)
       }
     }
-  }
-
-  function store (account) {
-    refuseUniqueFieldsHeldByOthers(account)
-    accountsBySub.set(account.sub, account)
-    return account
   }
 
   /**
@@ -70,8 +64,11 @@ export function createAccountRepository () {
     if (accountsBySub.has(account.sub)) {
       throw new DuplicateAccountError('sub')
     }
+    refuseUniqueFieldsTaken(account)
     const now = new Date().toISOString()
-    return store({ ...account, _id: newAccountId(), createdAt: now, updatedAt: now })
+    const created = { ...account, _id: newAccountId(), createdAt: now, updatedAt: now }
+    accountsBySub.set(created.sub, created)
+    return created
   }
 
   /**
@@ -102,56 +99,6 @@ export function createAccountRepository () {
   }
 
   /**
-   * Replace or create an account identified by its subject
-   * @param {string} sub
-   * @param {object} account
-   * @returns {Promise<object>}
-   * @throws {DuplicateAccountError} When the email, contactId or uniqueReference belongs to another account
-   */
-  async function replaceBySub (sub, account) {
-    const existingAccount = accountsBySub.get(sub)
-    const now = new Date().toISOString()
-    return store({
-      ...account,
-      sub,
-      _id: existingAccount?._id ?? newAccountId(),
-      createdAt: existingAccount?.createdAt ?? now,
-      updatedAt: now
-    })
-  }
-
-  /**
-   * Apply a shallow update to an account identified by its subject
-   * @param {string} sub
-   * @param {object} fields
-   * @returns {Promise<object|null>}
-   * @throws {DuplicateAccountError} When the email, contactId or uniqueReference belongs to another account
-   */
-  async function patchBySub (sub, fields) {
-    const existingAccount = accountsBySub.get(sub)
-    if (!existingAccount) {
-      return null
-    }
-
-    return store({ ...existingAccount, ...fields, sub, updatedAt: new Date().toISOString() })
-  }
-
-  /**
-   * Delete an account by its subject
-   * @param {string} sub
-   * @returns {Promise<object|null>} Deleted account or null
-   */
-  async function deleteBySub (sub) {
-    const deletedAccount = accountsBySub.get(sub)
-    if (!deletedAccount) {
-      return null
-    }
-
-    accountsBySub.delete(sub)
-    return deletedAccount
-  }
-
-  /**
    * Find an account by the identifier entered at login (email or CRN, ignoring case).
    * Several accounts may share a CRN; the one with the lowest sub is found.
    * @param {string} identifier - Submitted email address or CRN
@@ -172,10 +119,7 @@ export function createAccountRepository () {
     findAll,
     findBySub,
     findByEmail,
-    findByLoginIdentifier,
-    replaceBySub,
-    patchBySub,
-    deleteBySub
+    findByLoginIdentifier
   }
 }
 
@@ -186,8 +130,5 @@ export const findAll = accountRepository.findAll
 export const findBySub = accountRepository.findBySub
 export const findByEmail = accountRepository.findByEmail
 export const findByLoginIdentifier = accountRepository.findByLoginIdentifier
-export const replaceBySub = accountRepository.replaceBySub
-export const patchBySub = accountRepository.patchBySub
-export const deleteBySub = accountRepository.deleteBySub
 
 export default accountRepository
