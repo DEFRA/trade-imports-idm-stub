@@ -36,7 +36,7 @@
     "dotenv": "18.0.10",
     "govuk-frontend": "6.6.0",
     "hapi-pino": "13.0.0",
-    "ioredis": "6.1.1",
+    "ioredis": "6.2.0",
     "jose": "6.3.1",
     "nunjucks": "3.2.4",
     "oidc-provider": "9.16.1",
@@ -49,6 +49,6 @@
     "husky": "9.1.7",
     "neostandard": "0.14.2",
     "sass": "1.109.0",
-    "testcontainers": "12.2.2"
+    "testcontainers": "12.2.3"
   }
 }
