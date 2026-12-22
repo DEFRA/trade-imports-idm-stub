@@ -1,9 +1,4 @@
 import { randomBytes } from 'node:crypto'
-import { createCache } from '../cache/cache.js'
-import config from '../config/index.js'
-import { redisClient } from '../db/index.js'
-
-const ACCOUNT_SUBS_KEY = 'accounts'
 
 const lowerCase = (value) => value.toLowerCase()
 const unchanged = (value) => value
@@ -23,20 +18,13 @@ export class DuplicateAccountError extends Error {
   }
 }
 
-function storedAccountKeyFor (sub) {
-  return `account:${sub}`
-}
-
-function indexKeyFor (field, value) {
-  const { normalize, unique } = indexedFields.find((indexed) => indexed.field === field)
-  const normalizedValue = normalize(String(value))
-  return unique ? `account-${field}:${normalizedValue}` : `accounts-with-${field}:${normalizedValue}`
-}
-
-function indexEntriesOf (account) {
-  return indexedFields
-    .filter(({ field }) => account?.[field] !== undefined && account?.[field] !== null)
-    .map(({ field, unique }) => ({ field, unique, key: indexKeyFor(field, account[field]) }))
+function indexedValueOf (account, field) {
+  const value = account?.[field]
+  if (value === undefined || value === null) {
+    return undefined
+  }
+  const { normalize } = indexedFields.find((indexed) => indexed.field === field)
+  return normalize(String(value))
 }
 
 function newAccountId () {
@@ -44,172 +32,32 @@ function newAccountId () {
 }
 
 /**
- * Create an account repository
- * @param {object} [options]
- * @param {Function} [options.redisClient] - Returns the Redis client the accounts live in
- * @param {object} [options.cache] - The cache that holds accounts read from Redis
+ * Create an account repository that holds its accounts in this process's memory
  * @returns {object}
  */
-export function createAccountRepository ({
-  redisClient: getRedis = redisClient,
-  cache = createCache({ maxEntries: config.accountCache.maxEntries })
-} = {}) {
-  function cachedAccountKeyFor (id) {
-    return `account:${id}`
+export function createAccountRepository () {
+  const accountsBySub = new Map()
+
+  function accountsMatching (field, value) {
+    const wanted = indexedValueOf({ [field]: value }, field)
+    return [...accountsBySub.values()].filter((account) => indexedValueOf(account, field) === wanted)
   }
 
-  function lookupCacheKey (type, value) {
-    return `lookup:${type}:${value}`
-  }
-
-  function cacheAccount (account, lookupKey) {
-    if (typeof account?._id !== 'string') {
-      return
-    }
-
-    const id = account._id
-    const options = { ttlMs: config.accountCache.ttlMs }
-    cache.set(cachedAccountKeyFor(id), account, options)
-
-    if (typeof account.sub === 'string') {
-      cache.set(lookupCacheKey('sub', account.sub), id, options)
-    }
-    if (typeof account.email === 'string') {
-      cache.set(lookupCacheKey('email', account.email), id, options)
-    }
-    if (lookupKey) {
-      cache.set(lookupKey, id, options)
-    }
-  }
-
-  function invalidateAccount (id) {
-    if (typeof id === 'string') {
-      cache.delete(cachedAccountKeyFor(id))
-    }
-  }
-
-  function invalidateAccountLookups (account) {
-    if (typeof account?.sub === 'string') {
-      cache.delete(lookupCacheKey('sub', account.sub))
-    }
-    if (typeof account?.email === 'string') {
-      cache.delete(lookupCacheKey('email', account.email))
-      cache.delete(lookupCacheKey('login', account.email))
-    }
-    if (typeof account?.crn === 'string') {
-      cache.delete(lookupCacheKey('login', account.crn))
-    }
-  }
-
-  function invalidateCachedAccount (account) {
-    invalidateAccount(account?._id)
-    invalidateAccountLookups(account)
-  }
-
-  async function findCachedAccountByLookup (key, find) {
-    const cachedId = cache.get(key)
-    if (cachedId !== undefined) {
-      const cachedAccount = cache.get(cachedAccountKeyFor(cachedId))
-      if (cachedAccount !== undefined) {
-        return cachedAccount
+  function refuseUniqueFieldsHeldByOthers (account) {
+    for (const { field } of indexedFields.filter(({ unique }) => unique)) {
+      if (indexedValueOf(account, field) === undefined) {
+        continue
       }
-
-      cache.delete(key)
+      if (accountsMatching(field, account[field]).some((holder) => holder.sub !== account.sub)) {
+        throw new DuplicateAccountError(field)
+      }
     }
+  }
 
-    const account = await find()
-    if (account) {
-      cacheAccount(account, key)
-    }
+  function store (account) {
+    refuseUniqueFieldsHeldByOthers(account)
+    accountsBySub.set(account.sub, account)
     return account
-  }
-
-  async function readAccount (sub) {
-    const value = await getRedis().get(storedAccountKeyFor(sub))
-    return value ? JSON.parse(value) : null
-  }
-
-  async function readAccountByUniqueIndex (field, value) {
-    const sub = await getRedis().get(indexKeyFor(field, value))
-    return sub ? readAccount(sub) : null
-  }
-
-  async function readFirstAccountBySharedIndex (field, value) {
-    const subs = await getRedis().smembers(indexKeyFor(field, value))
-    for (const sub of subs.sort()) {
-      const account = await readAccount(sub)
-      if (account) {
-        return account
-      }
-    }
-    return null
-  }
-
-  async function releaseIndexKeys (sub, entries) {
-    const redis = getRedis()
-    for (const { key, unique } of entries) {
-      if (!unique) {
-        await redis.srem(key, sub)
-      } else if (await redis.get(key) === sub) {
-        await redis.del(key)
-      }
-    }
-  }
-
-  async function claimUniqueIndexKeys (sub, entries) {
-    const redis = getRedis()
-    const claimedEntries = []
-    for (const entry of entries.filter(({ unique }) => unique)) {
-      if (await redis.set(entry.key, sub, 'NX') === 'OK') {
-        claimedEntries.push(entry)
-      } else if (await redis.get(entry.key) !== sub) {
-        await releaseIndexKeys(sub, claimedEntries)
-        throw new DuplicateAccountError(entry.field)
-      }
-    }
-  }
-
-  async function addToSharedIndexes (sub, entries) {
-    const redis = getRedis()
-    for (const { key } of entries.filter(({ unique }) => !unique)) {
-      await redis.sadd(key, sub)
-    }
-  }
-
-  async function writeAccount (existingAccount, account) {
-    const redis = getRedis()
-    const entries = indexEntriesOf(account)
-    await claimUniqueIndexKeys(account.sub, entries)
-    await redis.set(storedAccountKeyFor(account.sub), JSON.stringify(account))
-    await addToSharedIndexes(account.sub, entries)
-    await redis.sadd(ACCOUNT_SUBS_KEY, account.sub)
-
-    const keptKeys = new Set(entries.map(({ key }) => key))
-    const staleEntries = indexEntriesOf(existingAccount).filter(({ key }) => !keptKeys.has(key))
-    await releaseIndexKeys(account.sub, staleEntries)
-  }
-
-  async function insertAccount (account) {
-    const redis = getRedis()
-    const now = new Date().toISOString()
-    const document = { ...account, _id: newAccountId(), createdAt: now, updatedAt: now }
-    const accountKey = storedAccountKeyFor(document.sub)
-
-    if (await redis.set(accountKey, JSON.stringify(document), 'NX') !== 'OK') {
-      return null
-    }
-
-    const entries = indexEntriesOf(document)
-    try {
-      await claimUniqueIndexKeys(document.sub, entries)
-    } catch (error) {
-      await redis.del(accountKey)
-      throw error
-    }
-    await addToSharedIndexes(document.sub, entries)
-    await redis.sadd(ACCOUNT_SUBS_KEY, document.sub)
-    invalidateAccountLookups(document)
-    return document
   }
 
   /**
@@ -219,21 +67,11 @@ export function createAccountRepository ({
    * @throws {DuplicateAccountError} When the sub, email, contactId or uniqueReference is taken
    */
   async function create (account) {
-    const created = await insertAccount(account)
-    if (!created) {
+    if (accountsBySub.has(account.sub)) {
       throw new DuplicateAccountError('sub')
     }
-    return created
-  }
-
-  /**
-   * Create an account unless one with its sub already exists
-   * @param {object} account - Account data
-   * @returns {Promise<object|null>} Created account, or null when the sub was already taken
-   * @throws {DuplicateAccountError} When the email, contactId or uniqueReference is taken
-   */
-  async function createIfMissing (account) {
-    return insertAccount(account)
+    const now = new Date().toISOString()
+    return store({ ...account, _id: newAccountId(), createdAt: now, updatedAt: now })
   }
 
   /**
@@ -241,10 +79,7 @@ export function createAccountRepository ({
    * @returns {Promise<array>} Array of accounts
    */
   async function findAll () {
-    const subs = await getRedis().smembers(ACCOUNT_SUBS_KEY)
-    const accounts = await Promise.all(subs.map(readAccount))
-    return accounts
-      .filter(Boolean)
+    return [...accountsBySub.values()]
       .sort((first, second) => first.createdAt.localeCompare(second.createdAt) || first.sub.localeCompare(second.sub))
   }
 
@@ -254,7 +89,7 @@ export function createAccountRepository ({
    * @returns {Promise<object|null>} Account or null if not found
    */
   async function findBySub (sub) {
-    return findCachedAccountByLookup(lookupCacheKey('sub', sub), () => readAccount(sub))
+    return accountsBySub.get(sub) ?? null
   }
 
   /**
@@ -263,7 +98,7 @@ export function createAccountRepository ({
    * @returns {Promise<object|null>}
    */
   async function findByEmail (email) {
-    return findCachedAccountByLookup(lookupCacheKey('email', email), () => readAccountByUniqueIndex('email', email))
+    return accountsMatching('email', email)[0] ?? null
   }
 
   /**
@@ -274,20 +109,15 @@ export function createAccountRepository ({
    * @throws {DuplicateAccountError} When the email, contactId or uniqueReference belongs to another account
    */
   async function replaceBySub (sub, account) {
-    const existingAccount = await readAccount(sub)
+    const existingAccount = accountsBySub.get(sub)
     const now = new Date().toISOString()
-    const replacement = {
+    return store({
       ...account,
       sub,
       _id: existingAccount?._id ?? newAccountId(),
       createdAt: existingAccount?.createdAt ?? now,
       updatedAt: now
-    }
-
-    await writeAccount(existingAccount, replacement)
-    invalidateCachedAccount(existingAccount)
-    invalidateCachedAccount(replacement)
-    return replacement
+    })
   }
 
   /**
@@ -298,16 +128,12 @@ export function createAccountRepository ({
    * @throws {DuplicateAccountError} When the email, contactId or uniqueReference belongs to another account
    */
   async function patchBySub (sub, fields) {
-    const existingAccount = await readAccount(sub)
+    const existingAccount = accountsBySub.get(sub)
     if (!existingAccount) {
       return null
     }
 
-    const updatedAccount = { ...existingAccount, ...fields, sub, updatedAt: new Date().toISOString() }
-    await writeAccount(existingAccount, updatedAccount)
-    invalidateCachedAccount(existingAccount)
-    invalidateCachedAccount(updatedAccount)
-    return updatedAccount
+    return store({ ...existingAccount, ...fields, sub, updatedAt: new Date().toISOString() })
   }
 
   /**
@@ -316,21 +142,18 @@ export function createAccountRepository ({
    * @returns {Promise<object|null>} Deleted account or null
    */
   async function deleteBySub (sub) {
-    const redis = getRedis()
-    const deletedAccount = await readAccount(sub)
+    const deletedAccount = accountsBySub.get(sub)
     if (!deletedAccount) {
       return null
     }
 
-    await redis.del(storedAccountKeyFor(sub))
-    await redis.srem(ACCOUNT_SUBS_KEY, sub)
-    await releaseIndexKeys(sub, indexEntriesOf(deletedAccount))
-    invalidateCachedAccount(deletedAccount)
+    accountsBySub.delete(sub)
     return deletedAccount
   }
 
   /**
-   * Find an account by the identifier entered at login (email or CRN, ignoring case)
+   * Find an account by the identifier entered at login (email or CRN, ignoring case).
+   * Several accounts may share a CRN; the one with the lowest sub is found.
    * @param {string} identifier - Submitted email address or CRN
    * @returns {Promise<object|null>} Account or null if not found
    */
@@ -339,33 +162,26 @@ export function createAccountRepository ({
       return null
     }
 
-    return findCachedAccountByLookup(lookupCacheKey('login', identifier), async () =>
-      await readAccountByUniqueIndex('email', identifier) ?? await readFirstAccountBySharedIndex('crn', identifier)
-    )
-  }
-
-  function clearCache () {
-    cache.clear()
+    const [lowestSubHoldingCrn] = accountsMatching('crn', identifier)
+      .sort((first, second) => first.sub.localeCompare(second.sub))
+    return await findByEmail(identifier) ?? lowestSubHoldingCrn ?? null
   }
 
   return {
     create,
-    createIfMissing,
     findAll,
     findBySub,
     findByEmail,
     findByLoginIdentifier,
     replaceBySub,
     patchBySub,
-    deleteBySub,
-    clearCache
+    deleteBySub
   }
 }
 
 const accountRepository = createAccountRepository()
 
 export const create = accountRepository.create
-export const createIfMissing = accountRepository.createIfMissing
 export const findAll = accountRepository.findAll
 export const findBySub = accountRepository.findBySub
 export const findByEmail = accountRepository.findByEmail
@@ -373,6 +189,5 @@ export const findByLoginIdentifier = accountRepository.findByLoginIdentifier
 export const replaceBySub = accountRepository.replaceBySub
 export const patchBySub = accountRepository.patchBySub
 export const deleteBySub = accountRepository.deleteBySub
-export const clearCache = accountRepository.clearCache
 
 export default accountRepository

@@ -1,0 +1,62 @@
+[
+  {
+    "sub": "0000000a-0000-4000-8000-000000000001",
+    "email": "luke.skywalker@example.com",
+    "firstName": "Luke",
+    "lastName": "Skywalker",
+    "contactId": "0000000d-0000-4000-8000-000000000001",
+    "loa": 1,
+    "aal": 1,
+    "amr": "scp",
+    "relationships": [
+      {
+        "relationshipId": "0000000c-0000-4000-8000-000000000011",
+        "organisationId": "0000000b-0000-4000-8000-000000000001",
+        "organisationName": "Rebels",
+        "organisationLoa": 1,
+        "relationship": "Employee",
+        "relationshipLoa": 1,
+        "roles": [
+          {
+            "serviceId": "b6f7b9be-4b3e-4b1a-9c3a-111111111111",
+            "roleName": "Notifier",
+            "status": 3
+          }
+        ],
+        "enrolmentRequestCount": 0
+      },
+      {
+        "relationshipId": "0000000c-0000-4000-8000-000000000012",
+        "organisationId": "0000000b-0000-4000-8000-000000000002",
+        "organisationName": "Jedi",
+        "organisationLoa": 1,
+        "relationship": "Employee",
+        "relationshipLoa": 1,
+        "roles": [
+          {
+            "serviceId": "b6f7b9be-4b3e-4b1a-9c3a-111111111111",
+            "roleName": "Notifier",
+            "status": 3
+          }
+        ],
+        "enrolmentRequestCount": 0
+      },
+      {
+        "relationshipId": "0000000c-0000-4000-8000-000000000013",
+        "organisationId": "0000000b-0000-4000-8000-000000000003",
+        "organisationName": "Empire",
+        "organisationLoa": 1,
+        "relationship": "Employee",
+        "relationshipLoa": 1,
+        "roles": [
+          {
+            "serviceId": "b6f7b9be-4b3e-4b1a-9c3a-111111111111",
+            "roleName": "Notifier",
+            "status": 2
+          }
+        ],
+        "enrolmentRequestCount": 0
+      }
+    ]
+  }
+]

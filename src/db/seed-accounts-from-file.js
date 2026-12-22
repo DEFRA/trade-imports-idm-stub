@@ -25,38 +25,43 @@ export function loadAccountsFromFile (path) {
     throw new Error(`Accounts file "${path}" must contain a JSON array of account documents`)
   }
 
+  const indexWithoutSub = accounts.findIndex((account) => typeof account?.sub !== 'string' || account.sub === '')
+  if (indexWithoutSub !== -1) {
+    throw new Error(`Accounts file "${path}" holds an item at index ${indexWithoutSub} that is not an account with a sub`)
+  }
+
   return accounts
 }
 
-async function addUnlessClashing (repository, account) {
+async function addRefusingDuplicates (repository, account, path) {
   try {
-    return await repository.createIfMissing(account) ? 'inserted' : 'existing'
+    await repository.create(account)
   } catch (error) {
-    if (!(error instanceof DuplicateAccountError)) {
-      throw error
+    if (error instanceof DuplicateAccountError) {
+      throw new Error(`Accounts file "${path}" holds another account with the ${error.field} of account ${account.sub}`, { cause: error })
     }
-    logger.warn({ err: error }, `Seed skipped account ${account.sub}: another account holds its ${error.field}`)
-    return 'skipped'
+    throw error
   }
 }
 
 /**
- * Adds any accounts from the file whose sub is not already taken, and leaves existing accounts
- * untouched. An account whose email, contactId or uniqueReference another account holds is
- * skipped, and the rest are still added.
+ * Adds every account in the file to the repository.
  * @param {string} path
  * @param {object} [repository] - The account repository to add the accounts to
- * @returns {Promise<{ inserted: number, skipped: number, total: number }>}
+ * @returns {Promise<{ total: number }>}
+ * @throws {Error} When the file cannot be read, is not a JSON array, holds an item that is not an
+ * account with a sub, or holds two accounts sharing a sub, email, contactId or uniqueReference. The
+ * message names the file, for an item with no sub its index, and for a duplicate the field and the
+ * account's sub.
  */
 export async function seedAccountsFromFile (path, repository = accountRepository) {
   const accounts = loadAccountsFromFile(path)
 
-  const counts = { inserted: 0, existing: 0, skipped: 0 }
   for (const account of accounts) {
-    counts[await addUnlessClashing(repository, account)] += 1
+    await addRefusingDuplicates(repository, account, path)
   }
 
-  logger.info(`Seeded accounts from file path ${path} inserted ${counts.inserted} existing ${counts.existing} skipped ${counts.skipped} total ${accounts.length}`)
+  logger.info({ tenant: { message: `path ${path}, accountCount ${accounts.length}` } }, 'Seeded accounts from file')
 
-  return { inserted: counts.inserted, skipped: counts.skipped, total: accounts.length }
+  return { total: accounts.length }
 }

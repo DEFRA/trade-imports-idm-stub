@@ -1,30 +1,11 @@
 import assert from 'node:assert/strict'
-import { randomUUID } from 'node:crypto'
 import { describe, it } from 'node:test'
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import path from 'node:path'
 
+import { loadConfigWithSettings } from '../config/load-config.js'
 import { loadAccountsFromFile, seedAccountsFromFile } from '../../../src/db/seed-accounts-from-file.js'
-import { createTestAccountRepository, newAccount } from '../../support/accounts.js'
-import { useTestRedis } from '../../support/redis.js'
-
-const connect = useTestRedis()
-
-async function withTempFile (content, fn) {
-  const dir = mkdtempSync(path.join(tmpdir(), 'seed-accounts-'))
-  const filePath = path.join(dir, 'seed.json')
-  writeFileSync(filePath, content)
-  try {
-    return await fn(filePath)
-  } finally {
-    rmSync(dir, { recursive: true, force: true })
-  }
-}
-
-function createInstanceRepository (keyPrefix) {
-  return createTestAccountRepository(connect(keyPrefix))
-}
+import { createAccountRepository } from '../../../src/repositories/account-repository.js'
+import { newAccount } from '../../support/accounts.js'
+import { withTempFile } from '../../support/temp-file.js'
 
 function seedFileAccount (overrides = {}) {
   return newAccount({ firstName: 'Seeded', ...overrides })
@@ -52,64 +33,74 @@ describe('loadAccountsFromFile', () => {
       assert.throws(() => loadAccountsFromFile(filePath), /must contain a JSON array/)
     })
   })
+
+  const itemsWithoutSub = [
+    { description: 'an account with no sub', item: { email: 'no.sub@example.com' } },
+    { description: 'an account with an empty sub', item: { sub: '' } },
+    { description: 'an account with a numeric sub', item: { sub: 1 } },
+    { description: 'a value that is not an object', item: 'a' }
+  ]
+
+  for (const { description, item } of itemsWithoutSub) {
+    it(`refuses a file holding ${description}, naming the file and the item's index`, async () => {
+      await withTempFile(JSON.stringify([{ sub: 'a' }, item]), (filePath) => {
+        assert.throws(
+          () => loadAccountsFromFile(filePath),
+          (error) => {
+            assert.equal(error.message, `Accounts file "${filePath}" holds an item at index 1 that is not an account with a sub`)
+            return true
+          }
+        )
+      })
+    })
+  }
 })
 
 describe('seedAccountsFromFile', () => {
-  it('adds accounts that do not already exist', async () => {
-    const repository = createInstanceRepository()
+  it('adds every account in the file to the repository', async () => {
+    const repository = createAccountRepository()
     const accounts = [seedFileAccount(), seedFileAccount()]
 
     await withTempFile(JSON.stringify(accounts), async (filePath) => {
       const result = await seedAccountsFromFile(filePath, repository)
 
-      assert.deepEqual(result, { inserted: 2, skipped: 0, total: 2 })
+      assert.deepEqual(result, { total: 2 })
       assert.deepEqual((await repository.findAll()).map(({ sub }) => sub).sort(), accounts.map(({ sub }) => sub).sort())
     })
   })
 
-  it('leaves an existing account untouched, only adding new ones', async () => {
-    const repository = createInstanceRepository()
-    const existing = await repository.create(seedFileAccount({ firstName: 'Changed through the Admin API' }))
-    const added = seedFileAccount()
+  const duplicates = [
+    { field: 'sub', secondOf: (first) => seedFileAccount({ sub: first.sub }) },
+    { field: 'email', secondOf: (first) => seedFileAccount({ email: first.email.toUpperCase() }) },
+    { field: 'contactId', secondOf: (first) => seedFileAccount({ contactId: first.contactId }) },
+    { field: 'uniqueReference', secondOf: (first) => seedFileAccount({ uniqueReference: first.uniqueReference }) }
+  ]
 
-    await withTempFile(JSON.stringify([{ ...existing, firstName: 'Seeded' }, added]), async (filePath) => {
-      const result = await seedAccountsFromFile(filePath, repository)
+  for (const { field, secondOf } of duplicates) {
+    it(`refuses a file holding two accounts with the same ${field}, naming the file, the ${field} and the second account's sub`, async () => {
+      const first = seedFileAccount()
+      const second = secondOf(first)
 
-      assert.deepEqual(result, { inserted: 1, skipped: 0, total: 2 })
-      assert.deepEqual(await repository.findBySub(existing.sub), existing)
-      assert.equal((await repository.findBySub(added.sub)).firstName, 'Seeded')
+      await withTempFile(JSON.stringify([first, second]), async (filePath) => {
+        await assert.rejects(
+          seedAccountsFromFile(filePath, createAccountRepository()),
+          (error) => {
+            assert.equal(error.message, `Accounts file "${filePath}" holds another account with the ${field} of account ${second.sub}`)
+            return true
+          }
+        )
+      })
     })
-  })
+  }
 
-  it('skips an account whose email another account holds, and still adds the accounts after it', async () => {
-    const repository = createInstanceRepository()
-    const holder = await repository.create(seedFileAccount())
-    const clashing = seedFileAccount({ email: holder.email })
-    const nextAccount = seedFileAccount()
+  it('loads the default seed file, from which a login by Luke\'s email in any case finds him with Rebels, Jedi and Empire in that order', async () => {
+    const repository = createAccountRepository()
+    const { seedFilePath } = await loadConfigWithSettings({})
 
-    await withTempFile(JSON.stringify([clashing, nextAccount]), async (filePath) => {
-      const result = await seedAccountsFromFile(filePath, repository)
+    await seedAccountsFromFile(seedFilePath, repository)
 
-      assert.deepEqual(result, { inserted: 1, skipped: 1, total: 2 })
-      assert.equal(await repository.findBySub(clashing.sub), null)
-      assert.equal((await repository.findBySub(nextAccount.sub)).sub, nextAccount.sub)
-    })
-  })
-
-  it('adds each account once when two instances seed the same file at the same time', async () => {
-    const keyPrefix = `test-${randomUUID()}:`
-    const firstInstance = createInstanceRepository(keyPrefix)
-    const secondInstance = createInstanceRepository(keyPrefix)
-    const accounts = [seedFileAccount(), seedFileAccount(), seedFileAccount()]
-
-    await withTempFile(JSON.stringify(accounts), async (filePath) => {
-      const [firstResult, secondResult] = await Promise.all([
-        seedAccountsFromFile(filePath, firstInstance),
-        seedAccountsFromFile(filePath, secondInstance)
-      ])
-
-      assert.equal(firstResult.inserted + secondResult.inserted, accounts.length)
-      assert.equal((await firstInstance.findAll()).length, accounts.length)
-    })
+    const luke = await repository.findByLoginIdentifier('LUKE.SKYWALKER@example.com')
+    assert.equal(luke.sub, '0000000a-0000-4000-8000-000000000001')
+    assert.deepEqual(luke.relationships.map(({ organisationName }) => organisationName), ['Rebels', 'Jedi', 'Empire'])
   })
 })

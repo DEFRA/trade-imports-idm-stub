@@ -30,31 +30,35 @@ what differs.
 - The upstream Docker Compose files, GitHub workflow, agent instructions and
   changelog are not copied.
 
-- MongoDB is replaced by Redis, which is what CDP gives a frontend service.
-  oidc-provider's sessions, grants, codes and tokens go through a Redis
-  adapter (`src/oidc/redis-adapter.js`) and expire through Redis expiry.
-  Accounts and auth contexts are in Redis behind the same repository
-  functions. The Cosmos DB and index code is gone.
-- Two accounts may share a CRN: signing in with it finds whichever account
-  still holds it, after the other is deleted or moves to another CRN.
+- MongoDB is replaced. Each instance holds the accounts in memory, behind the
+  same repository functions, and loads them at start-up from the seed file
+  (see [Accounts](#accounts)). Redis, which is what CDP gives a frontend
+  service, holds what instances share: oidc-provider's interactions,
+  sessions, grants, codes and tokens, through a Redis adapter
+  (`src/oidc/redis-adapter.js`) that expires them through Redis expiry, and
+  the auth contexts. The Cosmos DB and index code is gone.
+- Two accounts may share a CRN: signing in with it finds the one with the
+  lowest sub.
 - A duplicate account is signalled by `DuplicateAccountError`, which the Admin
-  API (`src/handlers/admin.js`) recognises by type, not by MongoDB's error
-  number 11000.
-- The seed file adds an account only when no account has its sub, so
-  instances starting together add each account once. An account whose email,
-  contactId or uniqueReference another account holds is skipped with a
-  warning, and the accounts after it are still added.
-- `scripts/upload-accounts.js` names the account it could not write and how
-  many it had written, and always closes Redis. An unreadable accounts file is
-  named as the file, not as `SEED_FILE_PATH`.
+  API (`src/handlers/admin.js`) and the seed loader recognise by type, not by
+  MongoDB's error number 11000.
+- The image always carries the seed file, `data/accounts.json`, and
+  `SEED_FILE_PATH` defaults to it. The stub refuses to start, logging the
+  file's path and the reason, when the seed file cannot be read, is not a
+  JSON array, holds an item that is not an account with a sub, or holds two
+  accounts sharing a sub, email, contactId or uniqueReference. An unreadable file is named as the file, not as
+  `SEED_FILE_PATH`.
+- Upstream's account upload script is not kept: no account is written to
+  Redis.
 - Against a Redis cluster the stub refuses to start without `SIGNING_KEY` and
   `OIDC_COOKIE_KEYS` (see [Running more than one instance](#running-more-than-one-instance)).
 - An `OIDC_CLIENTS` that is not a JSON array, or a token or session lifetime that is not a
   positive whole number, stops start-up with the setting named. Upstream
   starts with no clients, or passes the value to oidc-provider.
-- `DELETE /cache/accounts` and `DELETE /cache/auth-context` need the Admin API
-  key, as the account routes do. Each clear is logged, and so is each Admin
-  API call refused for a missing or wrong key.
+- `DELETE /cache/auth-context` needs the Admin API key, as the account routes
+  do. Each clear is logged, and so is each Admin API call refused for a
+  missing or wrong key. Upstream's account cache and `DELETE /cache/accounts`
+  are not kept.
 - In production the logs are ECS, as CDP's Node template writes them, with
   `trace.id` from the `x-cdp-request-id` header on every line. Query strings
   (which carry `id_token_hint` on sign-out) are redacted, `/health`,
@@ -73,10 +77,12 @@ what differs.
 - `GET /health` answers for CDP, and the image's health check exits. Upstream's
   health check runs a Node one-liner that never closes its connection.
 - The Dockerfile follows the template's (`defradigital/node`, a `production`
-  target, port 3000, `curl` for CDP), keeping upstream's `INCLUDE_DEV_DATA`
-  build argument. `compose.yml` runs Redis and the stub.
-- Tests that faked MongoDB run against Redis in a container, and the
-  integration tests start two instances themselves rather than using Docker
+  target, port 3000, `curl` for CDP). Upstream's `INCLUDE_DEV_DATA` build
+  argument is not kept: every image carries `data/accounts.json` and no other
+  accounts file. `compose.yml` runs Redis and the stub, with
+  `data/accounts.development.json` mounted as its seed file.
+- The Redis adapter and auth context tests run against Redis in a container.
+  The account repository and seed tests need no Redis. The integration tests start two instances themselves rather than using Docker
   Compose. The sign-in helpers in `test/integration/auth-code-flow.test.js`
   moved to `test/integration/support/oidc-client.js` so the two-instance test
   shares them.
@@ -107,7 +113,8 @@ The whole thing in Docker, with Redis and the development accounts from
 docker compose up --build
 ```
 
-From source, against the compose file's Redis:
+From source, against the compose file's Redis, with the development
+accounts:
 
 ```sh
 npm ci
@@ -119,25 +126,29 @@ OIDC_CLIENTS='[{"client_id":"foo","client_secret":"bar","redirect_uris":["http:/
 npm run dev
 ```
 
+Leave `SEED_FILE_PATH` out to load the seed file the image carries,
+`data/accounts.json`, instead.
+
 Either way the stub answers on `http://localhost:3000`, with discovery at
 `/b2c_1a_signupsignin/.well-known/openid-configuration`. Settings can also go
 in a `.env` file, which `npm run dev` reads.
 
-### Uploading accounts
+## Accounts
 
-`npm run upload:accounts` writes the accounts in
-`data/accounts.development.json`, or in a file named as its argument, to the
-Redis that the `REDIS_*` settings (or `.env`) point at. Unlike the seed file,
-it overwrites an account that has the same sub. It is for trying out seed data
-locally, not for seeding a deployed stub.
+Each instance holds its accounts in memory. At start-up, before it connects to
+Redis, it loads them from the seed file at `SEED_FILE_PATH`, which defaults to
+[`data/accounts.json`](data/accounts.json). That file is in every image, so
+the workspace stack and CDP dev and test sign in as the same people, and the
+accounts are back after every restart. No account is stored in Redis.
 
-```sh
-npm run upload:accounts -- path/to/accounts.json --wipe
-```
+To add an account, or change one, edit `data/accounts.json` in a pull request
+to this repo. Anyone may raise one, and it is reviewed as any other change.
+The stub refuses to start on a seed file holding two accounts that share a
+sub, email, contactId or uniqueReference, so a clash fails the branch's
+tests.
 
-`--wipe` deletes every account first. If an account cannot be written, because
-another account holds its email, contactId or uniqueReference, the script stops
-and says which account failed and how many it had written.
+[`data/accounts.development.json`](data/accounts.development.json) holds the
+accounts the tests and `compose.yml` use. It is not in the image.
 
 ### Settings this copy adds
 
@@ -157,6 +168,7 @@ These are new:
 | `USE_SINGLE_INSTANCE_CACHE` | `true`, or `false` when `NODE_ENV` is `production` | One Redis instead of a cluster. Set `true` locally when running the production image |
 | `REDIS_TLS` | `false`, or `true` when `NODE_ENV` is `production` | Connect to Redis over TLS |
 | `OIDC_COOKIE_KEYS` | a fixed development key | See below |
+| `SEED_FILE_PATH` | `data/accounts.json` in the repo or image | The JSON array of accounts loaded at start-up (see [Accounts](#accounts)) |
 
 ### In CDP
 
@@ -178,10 +190,11 @@ npm test
 `npm test` needs Docker. It runs:
 
 - `npm run test:unit`: upstream's unit tests with Node's test runner, writing
-  coverage to `coverage/lcov.info` for Sonar. The Redis adapter and the
-  repositories run against a real Redis that
+  coverage to `coverage/lcov.info` for Sonar. The Redis adapter and the auth
+  context repository run against a real Redis that
   [Testcontainers](https://node.testcontainers.org/) starts, so Redis expiry,
-  `SET NX` and consumption are what is tested, not a stand-in for them.
+  `SET NX` and consumption are what is tested, not a stand-in for them. The
+  account repository needs no Redis.
 - `npm run test:integration:local`: starts a Redis and two stub instances on
   ports 3300 and 3301 that share it, one signing key and one cookie key, then
   runs upstream's HTTP tests against the first. `multi-instance.test.js` moves
@@ -214,13 +227,13 @@ To make a signing key:
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 | base64 | tr -d '\n'
 ```
 
-Each instance keeps a short-lived, in-process cache of accounts
-(`ACCOUNT_CACHE_TTL_MS`, 30 seconds by default) and of auth contexts. An Admin
-API change reaches the other instances only when their cache entries expire.
-`DELETE /cache/accounts` and `DELETE /cache/auth-context`, sent with the Admin
-API key in the `api-key` header, clear the cache of the one instance that
-answers. This does not matter while accounts come only
-from the seed file.
+Each instance holds its own accounts, loaded from the same seed file. An
+account written through the Admin API reaches only the instance that answered,
+and is gone when that instance restarts.
+
+Each instance also keeps a short-lived, in-process cache of auth contexts.
+`DELETE /cache/auth-context`, sent with the Admin API key in the `api-key`
+header, clears the cache of the one instance that answers.
 
 ## Licence
 

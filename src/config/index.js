@@ -2,6 +2,11 @@
  * Centralized configuration from environment variables
  */
 
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+
 const isProduction = process.env.NODE_ENV === 'production'
 const port = process.env.PORT || 3000
 const host = process.env.HOST || '0.0.0.0'
@@ -116,18 +121,11 @@ const redis = {
   useTLS: parseBooleanSetting('REDIS_TLS', process.env.REDIS_TLS, isProduction)
 }
 
-const accountCache = {
-  maxEntries: parsePositiveIntegerSetting('ACCOUNT_CACHE_MAX_ENTRIES', process.env.ACCOUNT_CACHE_MAX_ENTRIES, 1000),
-  ttlMs: parsePositiveIntegerSetting('ACCOUNT_CACHE_TTL_MS', process.env.ACCOUNT_CACHE_TTL_MS, 30_000)
-}
-
 const authContextCache = {
   maxEntries: parsePositiveIntegerSetting('AUTH_CONTEXT_CACHE_MAX_ENTRIES', process.env.AUTH_CONTEXT_CACHE_MAX_ENTRIES, 1000)
 }
 
-// Path to a JSON seed file of account documents, upserted (by sub, non-destructively) at
-// startup. Unset means the feature is off.
-const seedFilePath = process.env.SEED_FILE_PATH
+const seedFilePath = process.env.SEED_FILE_PATH || path.join(__dirname, '../../data/accounts.json')
 
 const log = {
   level: process.env.LOG_LEVEL || (isProduction ? 'info' : 'debug'),
@@ -142,7 +140,6 @@ export default {
   adminApiKey: process.env.ADMIN_API_KEY,
   oidc,
   redis,
-  accountCache,
   authContextCache,
   seedFilePath,
   log

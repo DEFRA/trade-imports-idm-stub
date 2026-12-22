@@ -201,7 +201,7 @@ test('POST /admin/accounts returns 409 for a duplicate email', async (t) => {
   assert.equal((await adminRequest(`/admin/accounts/${duplicate.sub}`)).status, 404)
 })
 
-test('PUT /admin/accounts/{sub} replaces the full document and invalidates cached lookups', async (t) => {
+test('PUT /admin/accounts/{sub} replaces the full document, and a lookup by either email then finds only the replacement', async (t) => {
   const existing = await createAccount(t, { profile: { obsolete: true } })
   assert.equal((await adminRequest(`/admin/accounts/${existing.sub}`)).status, 200)
   assert.equal((await adminRequest(`/admin/accounts?email=${encodeURIComponent(existing.email)}`)).status, 200)
@@ -262,7 +262,7 @@ test('PUT /admin/accounts/{sub} returns 409 without replacing an account on emai
   assert.deepEqual(await stored.json(), existing)
 })
 
-test('PATCH /admin/accounts/{sub} shallowly updates fields and invalidates cached lookups', async (t) => {
+test('PATCH /admin/accounts/{sub} shallowly updates fields, and a lookup by either email then finds only the patched account', async (t) => {
   const existing = await createAccount(t, { profile: { preferredName: 'Before', obsolete: true } })
   assert.equal((await adminRequest(`/admin/accounts/${existing.sub}`)).status, 200)
   assert.equal((await adminRequest(`/admin/accounts?email=${encodeURIComponent(existing.email)}`)).status, 200)
@@ -309,7 +309,7 @@ test('PATCH /admin/accounts/{sub} returns 409 without updating an account on ema
   assert.deepEqual(await stored.json(), existing)
 })
 
-test('DELETE /admin/accounts/{sub} returns 204 and invalidates cached lookups', async (t) => {
+test('DELETE /admin/accounts/{sub} returns 204, and lookups by sub and email then find nothing', async (t) => {
   const account = await createAccount(t)
   assert.equal((await adminRequest(`/admin/accounts/${account.sub}`)).status, 200)
   assert.equal((await adminRequest(`/admin/accounts?email=${encodeURIComponent(account.email)}`)).status, 200)

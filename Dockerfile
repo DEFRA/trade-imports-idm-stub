@@ -1,15 +1,6 @@
 ARG PARENT_VERSION=3.2.13-node26.15.1
 ARG PORT=3000
 ARG PORT_DEBUG=9229
-ARG INCLUDE_DEV_DATA=false
-
-FROM scratch AS conditional-data-true
-COPY ./data/accounts.development.json /tmp/data/accounts.development.json
-
-FROM defradigital/node-development:${PARENT_VERSION} AS conditional-data-false
-RUN mkdir -p /tmp/data
-
-FROM conditional-data-${INCLUDE_DEV_DATA} AS final-data
 
 FROM defradigital/node-development:${PARENT_VERSION} AS development
 ARG PARENT_VERSION
@@ -25,7 +16,7 @@ EXPOSE ${PORT} ${PORT_DEBUG}
 COPY --chown=node:node --chmod=755 package*.json ./
 RUN npm install --ignore-scripts
 COPY --chown=node:node --chmod=755 src/ ./src/
-COPY --from=final-data --chown=node:node /tmp/data/ ./data/
+COPY --chown=node:node --chmod=644 data/accounts.json ./data/accounts.json
 RUN npm run build
 
 CMD [ "npm", "run", "dev" ]
