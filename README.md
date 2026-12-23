@@ -182,6 +182,7 @@ These upstream settings can normally stay unset:
 |---|---|---|
 | `SESSION_TTL_SECONDS`, `ID_TOKEN_TTL_SECONDS`, `ACCESS_TOKEN_TTL_SECONDS`, `REFRESH_TOKEN_TTL_SECONDS`, `REFRESH_TOKEN_ROLLING_TTL_SECONDS` | 1800, 1200, 1200, 86400 and 86400 seconds | The defaults match the session and token lifetimes of the real Defra CIDM Azure AD B2C policy |
 | `OIDC_METADATA_PATH` | `/{policyId}/.well-known/openid-configuration` | The discovery document path. A `{policyId}` placeholder takes the policy as a path segment. A path without it is served as it stands and takes the policy from `?p=` instead |
+| `SEED_FILE_PATH` | `data/accounts.json` in the repo or image | The JSON array of accounts loaded at start-up (see [Accounts](#accounts)). Upstream has no default; this copy defaults to the seed file every image carries |
 
 These are new:
 
@@ -194,7 +195,6 @@ These are new:
 | `USE_SINGLE_INSTANCE_CACHE` | `true`, or `false` when `NODE_ENV` is `production` | One Redis instead of a cluster. Set `true` locally when running the production image |
 | `REDIS_TLS` | `false`, or `true` when `NODE_ENV` is `production` | Connect to Redis over TLS |
 | `OIDC_COOKIE_KEYS` | a fixed development key | See below |
-| `SEED_FILE_PATH` | `data/accounts.json` in the repo or image | The JSON array of accounts loaded at start-up (see [Accounts](#accounts)) |
 
 ### In CDP
 
