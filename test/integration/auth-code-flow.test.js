@@ -3,15 +3,19 @@ import crypto from 'node:crypto'
 import test from 'node:test'
 
 import { alice } from '../support/accounts.js'
-import { cookieHeader, decodeJwt, generateCodeChallenge, generateCodeVerifier, updateCookies } from './support/oidc-client.js'
+import {
+  cookieHeader,
+  decodeJwt,
+  generateCodeChallenge,
+  generateCodeVerifier,
+  integrationClient,
+  policy,
+  serviceId,
+  updateCookies
+} from './support/oidc-client.js'
 
 const baseUrl = process.env.TEST_BASE_URL || 'http://localhost:3000'
-const clientId = process.env.CLIENT_ID || 'integration-test-client'
-const clientSecret = process.env.CLIENT_SECRET || 'integration-test-secret'
-const redirectUri = 'http://localhost:3001/cb'
-const postLogoutRedirectUri = 'http://localhost:3001/logout'
-const policy = 'b2c_1a_signupsignin'
-const serviceId = 'b6f7b9be-4b3e-4b1a-9c3a-111111111111'
+const { clientId, clientSecret, redirectUri, postLogoutRedirectUri } = integrationClient
 
 async function fetchMetadata () {
   const response = await fetch(`${baseUrl}/${policy}/.well-known/openid-configuration`)
@@ -19,15 +23,25 @@ async function fetchMetadata () {
   return response.json()
 }
 
-function buildAuthUrl (authorizationEndpoint, { state, nonce, codeChallenge, serviceId: serviceIdOverride, relationshipId }) {
+function buildAuthUrl (authorizationEndpoint, {
+  state = `state-${crypto.randomUUID()}`,
+  nonce = `nonce-${crypto.randomUUID()}`,
+  codeChallenge = generateCodeChallenge(generateCodeVerifier()),
+  clientId: requestedClientId = clientId,
+  redirectUri: requestedRedirectUri = redirectUri,
+  serviceId: requestedServiceId = serviceId,
+  relationshipId
+} = {}) {
   const authUrl = new URL(authorizationEndpoint)
-  authUrl.searchParams.set('client_id', clientId)
-  authUrl.searchParams.set('redirect_uri', redirectUri)
+  authUrl.searchParams.set('client_id', requestedClientId)
+  authUrl.searchParams.set('redirect_uri', requestedRedirectUri)
   authUrl.searchParams.set('response_type', 'code')
   authUrl.searchParams.set('scope', 'openid offline_access')
   authUrl.searchParams.set('code_challenge', codeChallenge)
   authUrl.searchParams.set('code_challenge_method', 'S256')
-  authUrl.searchParams.set('serviceId', serviceIdOverride ?? serviceId)
+  if (requestedServiceId !== null) {
+    authUrl.searchParams.set('serviceId', requestedServiceId)
+  }
   if (relationshipId) {
     authUrl.searchParams.set('relationshipId', relationshipId)
   }
@@ -52,11 +66,7 @@ async function followSameOriginRedirects (response, jar) {
 }
 
 async function assertSignInRequired (metadata, jar) {
-  const authUrl = buildAuthUrl(metadata.authorization_endpoint, {
-    state: `state-${crypto.randomUUID()}`,
-    nonce: `nonce-${crypto.randomUUID()}`,
-    codeChallenge: generateCodeChallenge(generateCodeVerifier())
-  })
+  const authUrl = buildAuthUrl(metadata.authorization_endpoint)
 
   let response = await fetch(authUrl, { redirect: 'manual', headers: { cookie: cookieHeader(jar) } })
   assert.equal(response.status, 303)
@@ -320,15 +330,7 @@ test('logs out and shows the sign-out success page instead of redirecting when i
 
 test('rejects authorization request with unknown client_id', async () => {
   const metadata = await fetchMetadata()
-  const authUrl = new URL(metadata.authorization_endpoint)
-  authUrl.searchParams.set('client_id', 'unknown-client')
-  authUrl.searchParams.set('redirect_uri', redirectUri)
-  authUrl.searchParams.set('response_type', 'code')
-  authUrl.searchParams.set('scope', 'openid offline_access')
-  authUrl.searchParams.set('code_challenge', generateCodeChallenge(generateCodeVerifier()))
-  authUrl.searchParams.set('code_challenge_method', 'S256')
-  authUrl.searchParams.set('state', `state-${crypto.randomUUID()}`)
-  authUrl.searchParams.set('nonce', `nonce-${crypto.randomUUID()}`)
+  const authUrl = buildAuthUrl(metadata.authorization_endpoint, { clientId: 'unknown-client', serviceId: null })
 
   const response = await fetch(authUrl, { redirect: 'manual' })
   assert(response.status >= 400, `expected error status, got ${response.status}`)
@@ -337,15 +339,11 @@ test('rejects authorization request with unknown client_id', async () => {
 test('rejects authorization request with unknown redirect_uri', async () => {
   const metadata = await fetchMetadata()
   const testState = `state-${crypto.randomUUID()}`
-  const authUrl = new URL(metadata.authorization_endpoint)
-  authUrl.searchParams.set('client_id', clientId)
-  authUrl.searchParams.set('redirect_uri', 'http://unknown.example.com/cb')
-  authUrl.searchParams.set('response_type', 'code')
-  authUrl.searchParams.set('scope', 'openid offline_access')
-  authUrl.searchParams.set('code_challenge', generateCodeChallenge(generateCodeVerifier()))
-  authUrl.searchParams.set('code_challenge_method', 'S256')
-  authUrl.searchParams.set('state', testState)
-  authUrl.searchParams.set('nonce', `nonce-${crypto.randomUUID()}`)
+  const authUrl = buildAuthUrl(metadata.authorization_endpoint, {
+    state: testState,
+    redirectUri: 'http://unknown.example.com/cb',
+    serviceId: null
+  })
 
   const response = await fetch(authUrl, { redirect: 'manual' })
   assert.equal(response.status, 303)
@@ -359,15 +357,7 @@ test('rejects authorization request with unknown redirect_uri', async () => {
 test('rejects authorization request with a missing serviceId', async () => {
   const metadata = await fetchMetadata()
   const testState = `state-${crypto.randomUUID()}`
-  const authUrl = new URL(metadata.authorization_endpoint)
-  authUrl.searchParams.set('client_id', clientId)
-  authUrl.searchParams.set('redirect_uri', redirectUri)
-  authUrl.searchParams.set('response_type', 'code')
-  authUrl.searchParams.set('scope', 'openid offline_access')
-  authUrl.searchParams.set('code_challenge', generateCodeChallenge(generateCodeVerifier()))
-  authUrl.searchParams.set('code_challenge_method', 'S256')
-  authUrl.searchParams.set('state', testState)
-  authUrl.searchParams.set('nonce', `nonce-${crypto.randomUUID()}`)
+  const authUrl = buildAuthUrl(metadata.authorization_endpoint, { state: testState, serviceId: null })
 
   const response = await fetch(authUrl, { redirect: 'manual' })
   assert.equal(response.status, 303)
