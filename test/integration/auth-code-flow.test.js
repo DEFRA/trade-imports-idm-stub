@@ -36,8 +36,41 @@ function buildAuthUrl (authorizationEndpoint, { state, nonce, codeChallenge, ser
   return authUrl
 }
 
-// Drives the headless login (no browser): follows the same redirect chain a browser would,
-// forwarding cookies manually since fetch has no built-in cookie jar.
+async function followSameOriginRedirects (response, jar) {
+  const providerOrigin = new URL(baseUrl).origin
+  let location = new URL(response.headers.get('location'), baseUrl)
+  while (location.origin === providerOrigin) {
+    const redirect = await fetch(location, {
+      redirect: 'manual',
+      headers: { cookie: cookieHeader(jar) }
+    })
+    assert.equal(redirect.status, 303)
+    updateCookies(jar, redirect)
+    location = new URL(redirect.headers.get('location'), baseUrl)
+  }
+  return location
+}
+
+async function assertSignInRequired (metadata, jar) {
+  const authUrl = buildAuthUrl(metadata.authorization_endpoint, {
+    state: `state-${crypto.randomUUID()}`,
+    nonce: `nonce-${crypto.randomUUID()}`,
+    codeChallenge: generateCodeChallenge(generateCodeVerifier())
+  })
+
+  let response = await fetch(authUrl, { redirect: 'manual', headers: { cookie: cookieHeader(jar) } })
+  assert.equal(response.status, 303)
+  updateCookies(jar, response)
+  const interactionPath = new URL(response.headers.get('location'), baseUrl).pathname
+
+  response = await fetch(`${baseUrl}${interactionPath}`, {
+    redirect: 'manual',
+    headers: { cookie: cookieHeader(jar) }
+  })
+  assert.equal(response.status, 200)
+  assert.match(await response.text(), /name="username"/)
+}
+
 async function performLogin (metadata, jar = new Map(), { username: usernameOverride, serviceId: serviceIdOverride, relationshipId } = {}) {
   const codeVerifier = generateCodeVerifier()
   const state = `state-${crypto.randomUUID()}`
@@ -75,22 +108,7 @@ async function performLogin (metadata, jar = new Map(), { username: usernameOver
   assert.equal(response.status, 303)
   updateCookies(jar, response)
 
-  // The interaction resumes through one or more same-origin hops (our /auth/interaction/{uid}
-  // page plus the provider's own internal resume URL) before finally redirecting to the
-  // client's redirect_uri on a different origin.
-  const providerOrigin = new URL(baseUrl).origin
-  let location = new URL(response.headers.get('location'), baseUrl)
-  while (location.origin === providerOrigin) {
-    response = await fetch(location, {
-      redirect: 'manual',
-      headers: { cookie: cookieHeader(jar) }
-    })
-    assert.equal(response.status, 303)
-    updateCookies(jar, response)
-    location = new URL(response.headers.get('location'), baseUrl)
-  }
-
-  const callbackUrl = location
+  const callbackUrl = await followSameOriginRedirects(response, jar)
   assert.equal(callbackUrl.origin + callbackUrl.pathname, redirectUri)
   assert.equal(callbackUrl.searchParams.get('state'), state)
   const code = callbackUrl.searchParams.get('code')
@@ -181,8 +199,6 @@ test('narrows relationships and roles to the requested relationshipId', async ()
 })
 
 test('completes the authorization code + refresh token flow using the query-parameter policy form', async () => {
-  // discovery itself is no longer served in query-parameter form by default (OIDC_METADATA_PATH
-  // requires {policyId}); the auth/token endpoints still support ?p=, so build them directly
   const metadata = {
     authorization_endpoint: `${baseUrl}/oidc/auth?p=${policy}`,
     token_endpoint: `${baseUrl}/oidc/token?p=${policy}`
@@ -226,25 +242,7 @@ test('logs the user out and destroys the session', async () => {
   assert.equal(response.status, 303)
   updateCookies(jar, response)
 
-  // Regression: a fresh authorization request must require login again, proving the
-  // session (not just the client grant) was actually destroyed.
-  const authUrl = buildAuthUrl(metadata.authorization_endpoint, {
-    state: `state-${crypto.randomUUID()}`,
-    nonce: `nonce-${crypto.randomUUID()}`,
-    codeChallenge: generateCodeChallenge(generateCodeVerifier())
-  })
-
-  response = await fetch(authUrl, { redirect: 'manual', headers: { cookie: cookieHeader(jar) } })
-  assert.equal(response.status, 303)
-  updateCookies(jar, response)
-  const interactionPath = new URL(response.headers.get('location'), baseUrl).pathname
-
-  response = await fetch(`${baseUrl}${interactionPath}`, {
-    redirect: 'manual',
-    headers: { cookie: cookieHeader(jar) }
-  })
-  assert.equal(response.status, 200)
-  assert.match(await response.text(), /name="username"/)
+  await assertSignInRequired(metadata, jar)
 })
 
 test('logs out and redirects to the registered post_logout_redirect_uri when id_token_hint is supplied', async () => {
@@ -287,8 +285,6 @@ test('logs out and redirects to the registered post_logout_redirect_uri when id_
   assert.equal(location.searchParams.get('state'), postLogoutState)
 })
 
-// Confirms POST /session/end is accepted (translated to an equivalent GET internally) while
-// POST /auth remains unsupported, since oidc-provider only ever registers a GET route for /auth.
 test('accepts a POST end_session request and applies the id_token_hint gate', async () => {
   const metadata = await fetchMetadata()
   const { jar, code, codeVerifier } = await performLogin(metadata)
@@ -311,8 +307,6 @@ test('accepts a POST end_session request and applies the id_token_hint gate', as
   assert.ok(logoutPage.match(/action="([^"]+)"/), 'expected logout form action in the confirmation page')
 })
 
-// Mirrors CIDM B2C: without id_token_hint, post_logout_redirect_uri is ignored and the
-// provider's own success page is shown instead, even though the session still ends.
 test('logs out and shows the sign-out success page instead of redirecting when id_token_hint is not supplied', async () => {
   const metadata = await fetchMetadata()
   const { jar } = await performLogin(metadata)
@@ -356,24 +350,7 @@ test('logs out and shows the sign-out success page instead of redirecting when i
   assert.equal(response.status, 200)
   assert.match(await response.text(), /Sign-out Success/)
 
-  // Regression: the session must still be fully destroyed, even without a redirect to the RP.
-  const authUrl = buildAuthUrl(metadata.authorization_endpoint, {
-    state: `state-${crypto.randomUUID()}`,
-    nonce: `nonce-${crypto.randomUUID()}`,
-    codeChallenge: generateCodeChallenge(generateCodeVerifier())
-  })
-
-  response = await fetch(authUrl, { redirect: 'manual', headers: { cookie: cookieHeader(jar) } })
-  assert.equal(response.status, 303)
-  updateCookies(jar, response)
-  const interactionPath = new URL(response.headers.get('location'), baseUrl).pathname
-
-  response = await fetch(`${baseUrl}${interactionPath}`, {
-    redirect: 'manual',
-    headers: { cookie: cookieHeader(jar) }
-  })
-  assert.equal(response.status, 200)
-  assert.match(await response.text(), /name="username"/)
+  await assertSignInRequired(metadata, jar)
 })
 
 test('rejects authorization request with unknown client_id', async () => {

@@ -135,6 +135,14 @@ Either way the stub answers on `http://localhost:3000`, with discovery at
 `/b2c_1a_signupsignin/.well-known/openid-configuration`. Settings can also go
 in a `.env` file, which `npm run dev` reads.
 
+The authorization and token endpoints also take the policy as a query
+parameter, as `/oidc/auth?p=b2c_1a_signupsignin` and
+`/oidc/token?p=b2c_1a_signupsignin`, while discovery is served only at the
+`OIDC_METADATA_PATH` path. Sign-out returns to `post_logout_redirect_uri` only
+when the request carries `id_token_hint`, as Defra CIDM's Azure AD B2C does.
+Without it the stub shows its own sign-out success page, and the session still
+ends.
+
 ## Accounts
 
 Each instance holds its accounts in memory. At start-up, before it connects to
