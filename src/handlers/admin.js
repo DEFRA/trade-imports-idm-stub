@@ -1,6 +1,5 @@
 import accountRepository from '../repositories/account-repository.js'
-
-const guidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+import { isGuid } from '../common/guid.js'
 
 function badRequest (h, message) {
   return h.response({ error: 'bad_request', message }).code(400)
@@ -8,10 +7,6 @@ function badRequest (h, message) {
 
 function notFound (h) {
   return h.response({ error: 'not_found' }).code(404)
-}
-
-function accountSubIsValid (sub) {
-  return typeof sub === 'string' && guidPattern.test(sub)
 }
 
 export async function listAccounts (request, h) {
@@ -27,7 +22,7 @@ export async function listAccounts (request, h) {
 }
 
 export async function getAccountBySub (request, h) {
-  if (!accountSubIsValid(request.params.sub)) {
+  if (!isGuid(request.params.sub)) {
     return badRequest(h, 'The sub path parameter must be a GUID')
   }
 

@@ -15,12 +15,11 @@ import authContextRepository from '../repositories/auth-context-repository.js'
 import { registerEventLogging } from './event-logging.js'
 import { logger } from '../logging/logger.js'
 import { refreshTokenTtl } from './refresh-token-ttl.js'
+import { isGuid } from '../common/guid.js'
 
 if (config.oidc.usesDevelopmentCookieKey) {
   logger.warn('OIDC cookies: no OIDC_COOKIE_KEYS set - signing with the fixed development key')
 }
-
-const guidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export const providerConfiguration = {
   adapter: RedisAdapter,
@@ -74,7 +73,7 @@ export const providerConfiguration = {
     p: null,
     relationshipId: null,
     async serviceId (ctx, value) {
-      if (!value || !guidPattern.test(value)) {
+      if (!isGuid(value)) {
         throw new oidc.errors.CustomOIDCProviderError(
           'server_error',
           'ServiceId is invalid: The ServiceId must not be null or empty.\r\nThe ServiceId must be a valid GUID.'
