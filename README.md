@@ -165,7 +165,8 @@ Upstream's settings (`PUBLIC_URL`, `OIDC_CLIENTS`, `ADMIN_API_KEY`,
 `SIGNING_KEY`, the lifetimes, caches and logging) mean what they mean
 upstream; see its README. What this copy checks on top is in the list above:
 `SIGNING_KEY` is required against a Redis cluster, and a malformed
-`OIDC_CLIENTS` or lifetime stops start-up. Its `MONGO_*` settings are gone.
+`OIDC_CLIENTS` or lifetime stops start-up. Its `MONGO_*`, `ACCOUNT_CACHE_MAX_ENTRIES`
+and `ACCOUNT_CACHE_TTL_MS` settings are gone.
 These are new:
 
 | Setting | Default | What it does |
