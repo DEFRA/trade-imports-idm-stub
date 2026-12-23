@@ -93,11 +93,15 @@ describe('seedAccountsFromFile', () => {
     })
   }
 
-  it('loads the default seed file, from which a login by Luke\'s email in any case finds him with Rebels, Jedi and Empire in that order', async () => {
+  async function repositorySeededFromDefaultFile () {
     const repository = createAccountRepository()
     const { seedFilePath } = await loadConfigWithSettings({})
-
     await seedAccountsFromFile(seedFilePath, repository)
+    return repository
+  }
+
+  it('loads the default seed file, from which a login by Luke\'s email in any case finds him with Rebels, Jedi and Empire in that order', async () => {
+    const repository = await repositorySeededFromDefaultFile()
 
     const luke = await repository.findByLoginIdentifier('LUKE.SKYWALKER@example.com')
     assert.equal(luke.sub, '0000000a-0000-4000-8000-000000000001')
@@ -105,10 +109,7 @@ describe('seedAccountsFromFile', () => {
   })
 
   it('loads the default seed file holding exactly Luke and the five contract test users', async () => {
-    const repository = createAccountRepository()
-    const { seedFilePath } = await loadConfigWithSettings({})
-
-    await seedAccountsFromFile(seedFilePath, repository)
+    const repository = await repositorySeededFromDefaultFile()
 
     assert.deepEqual((await repository.findAll()).map(({ sub }) => sub).sort(), [
       '0000000a-0000-4000-8000-000000000001',
