@@ -3,6 +3,7 @@ import crypto from 'node:crypto'
 import test from 'node:test'
 import { createRemoteJWKSet, jwtVerify } from 'jose'
 
+import { alice } from '../support/accounts.js'
 import {
   cookieHeader,
   generateCodeChallenge,
@@ -67,7 +68,7 @@ async function signInAcrossInstances (metadata, toNextInstance) {
     method: 'POST',
     redirect: 'manual',
     headers: { cookie: cookieHeader(jar), 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ username: 'alice.standard@example.com' }).toString()
+    body: new URLSearchParams({ username: alice.email }).toString()
   })
   assert.equal(response.status, 303)
   updateCookies(jar, response)
@@ -108,7 +109,7 @@ test('a sign-in moves between instances at every step and its tokens verify agai
   for (const baseUrl of [firstBaseUrl, secondBaseUrl]) {
     const keys = createRemoteJWKSet(new URL(new URL(metadata.jwks_uri).pathname, baseUrl))
     const { payload } = await jwtVerify(tokens.id_token, keys, { issuer: metadata.issuer, audience: clientId })
-    assert.equal(payload.sub, 'a1b2c3d4-0001-0001-0001-000000000001')
+    assert.equal(payload.sub, alice.sub)
     assert.equal(payload.serviceId, serviceId)
   }
 

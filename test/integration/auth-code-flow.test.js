@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
 import test from 'node:test'
 
+import { alice } from '../support/accounts.js'
 import { cookieHeader, decodeJwt, generateCodeChallenge, generateCodeVerifier, updateCookies } from './support/oidc-client.js'
 
 const baseUrl = process.env.TEST_BASE_URL || 'http://localhost:3000'
@@ -9,7 +10,6 @@ const clientId = process.env.CLIENT_ID || 'integration-test-client'
 const clientSecret = process.env.CLIENT_SECRET || 'integration-test-secret'
 const redirectUri = 'http://localhost:3001/cb'
 const postLogoutRedirectUri = 'http://localhost:3001/logout'
-const username = process.env.TEST_USERNAME || 'alice.standard@example.com'
 const policy = 'b2c_1a_signupsignin'
 const serviceId = 'b6f7b9be-4b3e-4b1a-9c3a-111111111111'
 
@@ -70,7 +70,7 @@ async function performLogin (metadata, jar = new Map(), { username: usernameOver
       cookie: cookieHeader(jar),
       'Content-Type': 'application/x-www-form-urlencoded'
     },
-    body: new URLSearchParams({ username: usernameOverride ?? username }).toString()
+    body: new URLSearchParams({ username: usernameOverride ?? alice.email }).toString()
   })
   assert.equal(response.status, 303)
   updateCookies(jar, response)
@@ -142,9 +142,9 @@ test('completes the authorization code + refresh token flow and returns valid cl
   assert.equal(tokenResponse.scope, 'openid offline_access')
 
   const idTokenClaims = decodeJwt(tokenResponse.id_token)
-  assert.equal(idTokenClaims.sub, 'a1b2c3d4-0001-0001-0001-000000000001')
-  assert.equal(idTokenClaims.contactId, 'a1b2c3d4-0001-0001-0001-aabbccdd0001')
-  assert.equal(idTokenClaims.email, 'alice.standard@example.com')
+  assert.equal(idTokenClaims.sub, alice.sub)
+  assert.equal(idTokenClaims.contactId, alice.contactId)
+  assert.equal(idTokenClaims.email, alice.email)
   assert.equal(idTokenClaims.acr, policy)
   assert.equal(idTokenClaims.currentRelationshipId, 'r1b2c3d4-0001-0001-0001-000000000001')
   assert.deepEqual(idTokenClaims.relationships, [

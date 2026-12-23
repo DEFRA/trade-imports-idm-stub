@@ -2,19 +2,14 @@ import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
 import test from 'node:test'
 
+import { alice } from '../support/accounts.js'
 import { adminApiKey } from './support/oidc-client.js'
 
 const baseUrl = process.env.TEST_BASE_URL || 'http://localhost:3000'
 const guid = () => crypto.randomUUID()
 
-const alice = {
-  sub: 'a1b2c3d4-0001-0001-0001-000000000001',
-  email: 'alice.standard@example.com',
-  contactId: 'a1b2c3d4-0001-0001-0001-aabbccdd0001'
-}
-
 const developmentSeedSubs = [
-  'a1b2c3d4-0001-0001-0001-000000000001',
+  alice.sub,
   'a1b2c3d4-0001-0001-0001-000000000004',
   'a1b2c3d4-0002-0002-0002-000000000002',
   'a1b2c3d4-0003-0003-0003-000000000003',

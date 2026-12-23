@@ -12,3 +12,9 @@ export function newAccount (overrides = {}) {
     ...overrides
   }
 }
+
+export const alice = {
+  sub: 'a1b2c3d4-0001-0001-0001-000000000001',
+  email: 'alice.standard@example.com',
+  contactId: 'a1b2c3d4-0001-0001-0001-aabbccdd0001'
+}
