@@ -25,17 +25,17 @@ describe('loadAccountsFromFile', () => {
     )
   }
 
-  it('throws naming the file when the file does not exist', () => {
+  it('refuses a file that does not exist, naming the file', () => {
     assertRefusedNamingFileAndReason('/nonexistent/seed.json', /Could not read/)
   })
 
-  it('throws naming the file when the file is not valid JSON', async () => {
+  it('refuses a file that is not valid JSON, naming the file', async () => {
     await withTempFile('not json', (seedFilePath) => {
       assertRefusedNamingFileAndReason(seedFilePath, /is not valid JSON/)
     })
   })
 
-  it('throws naming the file when the file does not contain a JSON array', async () => {
+  it('refuses a file that does not contain a JSON array, naming the file', async () => {
     await withTempFile('{"sub":"a"}', (seedFilePath) => {
       assertRefusedNamingFileAndReason(seedFilePath, /must contain a JSON array/)
     })
