@@ -9,16 +9,16 @@ import { withTempFile } from '../../support/temp-file.js'
 
 describe('loadAccountsFromFile', () => {
   it('parses a JSON array of accounts', async () => {
-    await withTempFile('[{"sub":"a"},{"sub":"b"}]', (filePath) => {
-      assert.deepEqual(loadAccountsFromFile(filePath), [{ sub: 'a' }, { sub: 'b' }])
+    await withTempFile('[{"sub":"a"},{"sub":"b"}]', (seedFilePath) => {
+      assert.deepEqual(loadAccountsFromFile(seedFilePath), [{ sub: 'a' }, { sub: 'b' }])
     })
   })
 
-  function assertRefusedNamingFileAndReason (filePath, reason) {
+  function assertRefusedNamingFileAndReason (seedFilePath, reason) {
     assert.throws(
-      () => loadAccountsFromFile(filePath),
+      () => loadAccountsFromFile(seedFilePath),
       (error) => {
-        assert.ok(error.message.includes(`"${filePath}"`), `expected "${error.message}" to name the file "${filePath}"`)
+        assert.ok(error.message.includes(`"${seedFilePath}"`), `expected "${error.message}" to name the file "${seedFilePath}"`)
         assert.match(error.message, reason)
         return true
       }
@@ -30,14 +30,14 @@ describe('loadAccountsFromFile', () => {
   })
 
   it('throws naming the file when the file is not valid JSON', async () => {
-    await withTempFile('not json', (filePath) => {
-      assertRefusedNamingFileAndReason(filePath, /is not valid JSON/)
+    await withTempFile('not json', (seedFilePath) => {
+      assertRefusedNamingFileAndReason(seedFilePath, /is not valid JSON/)
     })
   })
 
   it('throws naming the file when the file does not contain a JSON array', async () => {
-    await withTempFile('{"sub":"a"}', (filePath) => {
-      assertRefusedNamingFileAndReason(filePath, /must contain a JSON array/)
+    await withTempFile('{"sub":"a"}', (seedFilePath) => {
+      assertRefusedNamingFileAndReason(seedFilePath, /must contain a JSON array/)
     })
   })
 
@@ -50,11 +50,11 @@ describe('loadAccountsFromFile', () => {
 
   for (const { description, item } of itemsWithoutSub) {
     it(`refuses a file holding ${description}, naming the file and the item's index`, async () => {
-      await withTempFile(JSON.stringify([{ sub: 'a' }, item]), (filePath) => {
+      await withTempFile(JSON.stringify([{ sub: 'a' }, item]), (seedFilePath) => {
         assert.throws(
-          () => loadAccountsFromFile(filePath),
+          () => loadAccountsFromFile(seedFilePath),
           (error) => {
-            assert.equal(error.message, `Accounts file "${filePath}" holds an item at index 1 that is not an account with a sub`)
+            assert.equal(error.message, `Seed file "${seedFilePath}" holds an item at index 1 that is not an account with a sub`)
             return true
           }
         )
@@ -68,8 +68,8 @@ describe('seedAccountsFromFile', () => {
     const repository = createAccountRepository()
     const accounts = [newAccount(), newAccount()]
 
-    await withTempFile(JSON.stringify(accounts), async (filePath) => {
-      const result = await seedAccountsFromFile(filePath, repository)
+    await withTempFile(JSON.stringify(accounts), async (seedFilePath) => {
+      const result = await seedAccountsFromFile(seedFilePath, repository)
 
       assert.deepEqual(result, { total: 2 })
       assert.deepEqual((await repository.findAll()).map(({ sub }) => sub).sort(), accounts.map(({ sub }) => sub).sort())
@@ -88,11 +88,11 @@ describe('seedAccountsFromFile', () => {
       const first = newAccount()
       const second = secondOf(first)
 
-      await withTempFile(JSON.stringify([first, second]), async (filePath) => {
+      await withTempFile(JSON.stringify([first, second]), async (seedFilePath) => {
         await assert.rejects(
-          seedAccountsFromFile(filePath, createAccountRepository()),
+          seedAccountsFromFile(seedFilePath, createAccountRepository()),
           (error) => {
-            assert.equal(error.message, `Accounts file "${filePath}" holds another account with the ${field} of account ${second.sub}`)
+            assert.equal(error.message, `Seed file "${seedFilePath}" holds another account with the ${field} of account ${second.sub}`)
             return true
           }
         )

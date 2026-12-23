@@ -41,10 +41,10 @@ describe('stub start-up', () => {
       const { exitCode, lines } = await startUpLogLinesAndExitCode(seedFilePath)
 
       assert.equal(exitCode, 1)
-      assert.deepEqual(lines.map((line) => line.message), ['Refused to start: the seed accounts file could not be loaded'])
+      assert.deepEqual(lines.map((line) => line.message), ['Refused to start: the seed file could not be loaded'])
       assert.equal(lines[0]['log.level'], 'fatal')
       assert.deepEqual(lines[0].tenant, { message: `seedFilePath ${seedFilePath}` })
-      assert.equal(lines[0].error.message, `Accounts file "${seedFilePath}" holds another account with the email of account ${second.sub}`)
+      assert.equal(lines[0].error.message, `Seed file "${seedFilePath}" holds another account with the email of account ${second.sub}`)
     })
   })
 })

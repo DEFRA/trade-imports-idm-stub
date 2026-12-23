@@ -80,8 +80,8 @@ what differs.
   health check runs a Node one-liner that never closes its connection.
 - The Dockerfile follows the template's (`defradigital/node`, a `production`
   target, port 3000, `curl` for CDP). Upstream's `INCLUDE_DEV_DATA` build
-  argument is not kept: every image carries `data/accounts.json` and no other
-  accounts file. `compose.yml` runs Redis and the stub, with
+  argument is not kept: every image carries `data/accounts.json` as its seed
+  file, and no other. `compose.yml` runs Redis and the stub, with
   `data/accounts.development.json` mounted as its seed file.
 - The Redis adapter and auth context tests run against Redis in a container.
   The account repository and seed tests need no Redis. The integration tests start two instances themselves rather than using Docker

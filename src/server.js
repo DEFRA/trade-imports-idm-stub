@@ -17,7 +17,7 @@ const server = Hapi.server({
 try {
   await seedAccountsFromFile(config.seedFilePath)
 } catch (error) {
-  logger.fatal({ err: error, tenant: { message: `seedFilePath ${config.seedFilePath}` } }, 'Refused to start: the seed accounts file could not be loaded')
+  logger.fatal({ err: error, tenant: { message: `seedFilePath ${config.seedFilePath}` } }, 'Refused to start: the seed file could not be loaded')
   process.exit(1)
 }
 
