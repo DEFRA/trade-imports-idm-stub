@@ -9,13 +9,10 @@ export function generateSigningKey () {
 }
 
 export function stubEnvironment ({ publicUrl, port, signingKey, redis }) {
-  const redisSettings = redis === undefined
-    ? {}
-    : { REDIS_HOST: redis.host, REDIS_PORT: String(redis.port) }
-
   return {
     ...process.env,
-    ...redisSettings,
+    REDIS_HOST: redis.host,
+    REDIS_PORT: String(redis.port),
     PORT: String(port),
     SIGNING_KEY: signingKey,
     PUBLIC_URL: publicUrl,
