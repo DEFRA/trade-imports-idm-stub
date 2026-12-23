@@ -7,10 +7,6 @@ import { createAccountRepository } from '../../../src/repositories/account-repos
 import { newAccount } from '../../support/accounts.js'
 import { withTempFile } from '../../support/temp-file.js'
 
-function seedFileAccount (overrides = {}) {
-  return newAccount({ firstName: 'Seeded', ...overrides })
-}
-
 describe('loadAccountsFromFile', () => {
   it('parses a JSON array of accounts', async () => {
     await withTempFile('[{"sub":"a"},{"sub":"b"}]', (filePath) => {
@@ -70,7 +66,7 @@ describe('loadAccountsFromFile', () => {
 describe('seedAccountsFromFile', () => {
   it('adds every account in the file to the repository', async () => {
     const repository = createAccountRepository()
-    const accounts = [seedFileAccount(), seedFileAccount()]
+    const accounts = [newAccount(), newAccount()]
 
     await withTempFile(JSON.stringify(accounts), async (filePath) => {
       const result = await seedAccountsFromFile(filePath, repository)
@@ -81,15 +77,15 @@ describe('seedAccountsFromFile', () => {
   })
 
   const duplicates = [
-    { field: 'sub', secondOf: (first) => seedFileAccount({ sub: first.sub }) },
-    { field: 'email', secondOf: (first) => seedFileAccount({ email: first.email.toUpperCase() }) },
-    { field: 'contactId', secondOf: (first) => seedFileAccount({ contactId: first.contactId }) },
-    { field: 'uniqueReference', secondOf: (first) => seedFileAccount({ uniqueReference: first.uniqueReference }) }
+    { field: 'sub', secondOf: (first) => newAccount({ sub: first.sub }) },
+    { field: 'email', secondOf: (first) => newAccount({ email: first.email.toUpperCase() }) },
+    { field: 'contactId', secondOf: (first) => newAccount({ contactId: first.contactId }) },
+    { field: 'uniqueReference', secondOf: (first) => newAccount({ uniqueReference: first.uniqueReference }) }
   ]
 
   for (const { field, secondOf } of duplicates) {
     it(`refuses a file holding two accounts with the same ${field}, naming the file, the ${field} and the second account's sub`, async () => {
-      const first = seedFileAccount()
+      const first = newAccount()
       const second = secondOf(first)
 
       await withTempFile(JSON.stringify([first, second]), async (filePath) => {
