@@ -1,6 +1,7 @@
-/**
- * Centralized configuration from environment variables
- */
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
 const isProduction = process.env.NODE_ENV === 'production'
 const port = process.env.PORT || 3000
@@ -38,11 +39,6 @@ const parseBooleanSetting = (name, value, defaultValue) => {
   return normalizedValue === 'true'
 }
 
-/**
- * Parse OIDC clients from JSON environment variable.
- * Format: OIDC_CLIENTS='[{"client_id":"foo","client_secret":"bar","redirect_uris":["http://localhost:3001/cb"]}]'
- * If not provided, defaults to an empty array (no clients registered).
- */
 const parseClientsFromEnv = () => {
   const clientsJson = process.env.OIDC_CLIENTS
   if (!clientsJson) {
@@ -92,8 +88,6 @@ const oidc = {
   signingKey: parseSigningKey(process.env.SIGNING_KEY),
   ...parseCookieKeySettings(process.env.OIDC_COOKIE_KEYS),
   clients: parseClientsFromEnv(),
-  // Defaults match the real Defra CIDM Azure AD B2C policy's session/token lifetimes, so
-  // these are exposed as env vars purely for convenience and can normally stay unset.
   ttl: {
     sessionSeconds: parsePositiveIntegerSetting('SESSION_TTL_SECONDS', process.env.SESSION_TTL_SECONDS, 1800),
     idTokenSeconds: parsePositiveIntegerSetting('ID_TOKEN_TTL_SECONDS', process.env.ID_TOKEN_TTL_SECONDS, 1200),
@@ -101,8 +95,6 @@ const oidc = {
     refreshTokenSeconds: parsePositiveIntegerSetting('REFRESH_TOKEN_TTL_SECONDS', process.env.REFRESH_TOKEN_TTL_SECONDS, 86400),
     refreshTokenRollingSeconds: parsePositiveIntegerSetting('REFRESH_TOKEN_ROLLING_TTL_SECONDS', process.env.REFRESH_TOKEN_ROLLING_TTL_SECONDS, 86400)
   },
-  // Discovery document path; supports a {policyId} placeholder (path-segment form). A value
-  // without the placeholder serves that literal path and takes the policy via ?p= instead.
   metadataPath: process.env.OIDC_METADATA_PATH || '/{policyId}/.well-known/openid-configuration'
 }
 
@@ -116,22 +108,14 @@ const redis = {
   useTLS: parseBooleanSetting('REDIS_TLS', process.env.REDIS_TLS, isProduction)
 }
 
-const accountCache = {
-  maxEntries: parsePositiveIntegerSetting('ACCOUNT_CACHE_MAX_ENTRIES', process.env.ACCOUNT_CACHE_MAX_ENTRIES, 1000),
-  ttlMs: parsePositiveIntegerSetting('ACCOUNT_CACHE_TTL_MS', process.env.ACCOUNT_CACHE_TTL_MS, 30_000)
-}
-
 const authContextCache = {
   maxEntries: parsePositiveIntegerSetting('AUTH_CONTEXT_CACHE_MAX_ENTRIES', process.env.AUTH_CONTEXT_CACHE_MAX_ENTRIES, 1000)
 }
 
-// Path to a JSON seed file of account documents, upserted (by sub, non-destructively) at
-// startup. Unset means the feature is off.
-const seedFilePath = process.env.SEED_FILE_PATH
+const seedFilePath = process.env.SEED_FILE_PATH || path.join(__dirname, '../../data/accounts.json')
 
 const log = {
   level: process.env.LOG_LEVEL || (isProduction ? 'info' : 'debug'),
-  // oidc-provider's own event logging can be tuned independently of the app-wide level
   oidcLevel: process.env.OIDC_LOG_LEVEL || process.env.LOG_LEVEL || (isProduction ? 'info' : 'debug')
 }
 
@@ -142,7 +126,6 @@ export default {
   adminApiKey: process.env.ADMIN_API_KEY,
   oidc,
   redis,
-  accountCache,
   authContextCache,
   seedFilePath,
   log

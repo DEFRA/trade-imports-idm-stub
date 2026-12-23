@@ -9,8 +9,6 @@ services:
   trade-imports-idm-stub:
     build:
       context: ./
-      args:
-        INCLUDE_DEV_DATA: 'true'
     ports:
       - '3000:3000'
     depends_on:
@@ -26,7 +24,9 @@ services:
       # Fixed local-only values, not secrets.
       ADMIN_API_KEY: local-development-admin-key
       OIDC_CLIENTS: '[{"client_id":"foo","client_secret":"bar","redirect_uris":["http://localhost:3001/cb"],"post_logout_redirect_uris":["http://localhost:3001/logout"]}]'
-      SEED_FILE_PATH: data/accounts.development.json
+      SEED_FILE_PATH: /seed/accounts.development.json
+    volumes:
+      - ./data/accounts.development.json:/seed/accounts.development.json:ro
     networks:
       - cdp-tenant
 
