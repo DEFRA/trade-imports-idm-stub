@@ -71,6 +71,30 @@ async function assertSignInRequired (metadata, jar) {
   assert.match(await response.text(), /name="username"/)
 }
 
+async function confirmLogout (confirmationPage, jar) {
+  assert.equal(confirmationPage.status, 200)
+  updateCookies(jar, confirmationPage)
+  const logoutPage = await confirmationPage.text()
+
+  const action = logoutPage.match(/action="([^"]+)"/)?.[1]
+  const xsrf = logoutPage.match(/name="xsrf" value="([^"]+)"/)?.[1]
+  assert.ok(action, 'expected logout form action in the confirmation page')
+  assert.ok(xsrf, 'expected an xsrf token in the confirmation page')
+
+  const response = await fetch(action, {
+    method: 'POST',
+    redirect: 'manual',
+    headers: {
+      cookie: cookieHeader(jar),
+      'Content-Type': 'application/x-www-form-urlencoded'
+    },
+    body: new URLSearchParams({ xsrf, logout: 'yes' }).toString()
+  })
+  assert.equal(response.status, 303)
+  updateCookies(jar, response)
+  return new URL(response.headers.get('location'), baseUrl)
+}
+
 async function performLogin (metadata, jar = new Map(), { username: usernameOverride, serviceId: serviceIdOverride, relationshipId } = {}) {
   const codeVerifier = generateCodeVerifier()
   const state = `state-${crypto.randomUUID()}`
@@ -217,30 +241,11 @@ test('logs the user out and destroys the session', async () => {
   const metadata = await fetchMetadata()
   const { jar } = await performLogin(metadata)
 
-  let response = await fetch(metadata.end_session_endpoint, {
+  const confirmationPage = await fetch(metadata.end_session_endpoint, {
     redirect: 'manual',
     headers: { cookie: cookieHeader(jar) }
   })
-  assert.equal(response.status, 200)
-  updateCookies(jar, response)
-  const logoutPage = await response.text()
-
-  const action = logoutPage.match(/action="([^"]+)"/)?.[1]
-  const xsrf = logoutPage.match(/name="xsrf" value="([^"]+)"/)?.[1]
-  assert.ok(action, 'expected logout form action in the confirmation page')
-  assert.ok(xsrf, 'expected an xsrf token in the confirmation page')
-
-  response = await fetch(action, {
-    method: 'POST',
-    redirect: 'manual',
-    headers: {
-      cookie: cookieHeader(jar),
-      'Content-Type': 'application/x-www-form-urlencoded'
-    },
-    body: new URLSearchParams({ xsrf, logout: 'yes' }).toString()
-  })
-  assert.equal(response.status, 303)
-  updateCookies(jar, response)
+  await confirmLogout(confirmationPage, jar)
 
   await assertSignInRequired(metadata, jar)
 })
@@ -256,41 +261,22 @@ test('logs out and redirects to the registered post_logout_redirect_uri when id_
   endSessionUrl.searchParams.set('post_logout_redirect_uri', postLogoutRedirectUri)
   endSessionUrl.searchParams.set('state', postLogoutState)
 
-  let response = await fetch(endSessionUrl, {
+  const confirmationPage = await fetch(endSessionUrl, {
     redirect: 'manual',
     headers: { cookie: cookieHeader(jar) }
   })
-  assert.equal(response.status, 200)
-  updateCookies(jar, response)
-  const logoutPage = await response.text()
+  const location = await confirmLogout(confirmationPage, jar)
 
-  const action = logoutPage.match(/action="([^"]+)"/)?.[1]
-  const xsrf = logoutPage.match(/name="xsrf" value="([^"]+)"/)?.[1]
-  assert.ok(action, 'expected logout form action in the confirmation page')
-  assert.ok(xsrf, 'expected an xsrf token in the confirmation page')
-
-  response = await fetch(action, {
-    method: 'POST',
-    redirect: 'manual',
-    headers: {
-      cookie: cookieHeader(jar),
-      'Content-Type': 'application/x-www-form-urlencoded'
-    },
-    body: new URLSearchParams({ xsrf, logout: 'yes' }).toString()
-  })
-  assert.equal(response.status, 303)
-
-  const location = new URL(response.headers.get('location'))
   assert.equal(location.origin + location.pathname, postLogoutRedirectUri)
   assert.equal(location.searchParams.get('state'), postLogoutState)
 })
 
-test('accepts a POST end_session request and applies the id_token_hint gate', async () => {
+test('logs out and redirects to the registered post_logout_redirect_uri when a POST end_session request supplies id_token_hint', async () => {
   const metadata = await fetchMetadata()
   const { jar, code, codeVerifier } = await performLogin(metadata)
   const { id_token: idToken } = await exchangeCodeForTokens(metadata.token_endpoint, code, codeVerifier)
 
-  const response = await fetch(metadata.end_session_endpoint, {
+  const confirmationPage = await fetch(metadata.end_session_endpoint, {
     method: 'POST',
     redirect: 'manual',
     headers: {
@@ -302,9 +288,9 @@ test('accepts a POST end_session request and applies the id_token_hint gate', as
       post_logout_redirect_uri: postLogoutRedirectUri
     }).toString()
   })
-  assert.equal(response.status, 200)
-  const logoutPage = await response.text()
-  assert.ok(logoutPage.match(/action="([^"]+)"/), 'expected logout form action in the confirmation page')
+  const location = await confirmLogout(confirmationPage, jar)
+
+  assert.equal(location.origin + location.pathname, postLogoutRedirectUri)
 })
 
 test('logs out and shows the sign-out success page instead of redirecting when id_token_hint is not supplied', async () => {
@@ -315,35 +301,14 @@ test('logs out and shows the sign-out success page instead of redirecting when i
   endSessionUrl.searchParams.set('client_id', clientId)
   endSessionUrl.searchParams.set('post_logout_redirect_uri', postLogoutRedirectUri)
 
-  let response = await fetch(endSessionUrl, {
+  const confirmationPage = await fetch(endSessionUrl, {
     redirect: 'manual',
     headers: { cookie: cookieHeader(jar) }
   })
-  assert.equal(response.status, 200)
-  updateCookies(jar, response)
-  const logoutPage = await response.text()
-
-  const action = logoutPage.match(/action="([^"]+)"/)?.[1]
-  const xsrf = logoutPage.match(/name="xsrf" value="([^"]+)"/)?.[1]
-  assert.ok(action, 'expected logout form action in the confirmation page')
-  assert.ok(xsrf, 'expected an xsrf token in the confirmation page')
-
-  response = await fetch(action, {
-    method: 'POST',
-    redirect: 'manual',
-    headers: {
-      cookie: cookieHeader(jar),
-      'Content-Type': 'application/x-www-form-urlencoded'
-    },
-    body: new URLSearchParams({ xsrf, logout: 'yes' }).toString()
-  })
-  assert.equal(response.status, 303)
-  updateCookies(jar, response)
-
-  const location = new URL(response.headers.get('location'))
+  const location = await confirmLogout(confirmationPage, jar)
   assert.notEqual(location.origin + location.pathname, postLogoutRedirectUri)
 
-  response = await fetch(location, {
+  const response = await fetch(location, {
     redirect: 'manual',
     headers: { cookie: cookieHeader(jar) }
   })
