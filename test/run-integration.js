@@ -1,9 +1,8 @@
 import { spawn } from 'node:child_process'
-import { once } from 'node:events'
 import { setTimeout as delay } from 'node:timers/promises'
 
 import { startRedis } from './support/redis.js'
-import { generateSigningKey, startStub, stubEnvironment } from './support/stub-process.js'
+import { generateSigningKey, startStub, stopStub, stubEnvironment } from './support/stub-process.js'
 
 const firstPort = Number(process.env.TEST_PORT ?? 3300)
 const secondPort = firstPort + 1
@@ -12,13 +11,6 @@ const secondBaseUrl = `http://localhost:${secondPort}`
 
 process.env.TEST_BASE_URL = firstBaseUrl
 process.env.TEST_SECOND_BASE_URL = secondBaseUrl
-
-async function stopStub (stub) {
-  if (stub.exitCode === null) {
-    stub.kill('SIGTERM')
-    await once(stub, 'exit')
-  }
-}
 
 async function waitForReadiness (baseUrl) {
   const deadline = Date.now() + 30_000

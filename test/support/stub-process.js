@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process'
 import { generateKeyPairSync } from 'node:crypto'
+import { once } from 'node:events'
 
 import { adminApiKey, integrationClient } from '../integration/support/oidc-client.js'
 
@@ -33,4 +34,11 @@ export function stubEnvironment ({ publicUrl, port, signingKey, redis }) {
 
 export function startStub (environment, { stdio = 'inherit' } = {}) {
   return spawn(process.execPath, ['src/index.js'], { env: environment, stdio })
+}
+
+export async function stopStub (stub) {
+  if (stub.exitCode === null && stub.signalCode === null) {
+    stub.kill('SIGTERM')
+    await once(stub, 'exit')
+  }
 }

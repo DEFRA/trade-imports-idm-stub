@@ -3,7 +3,7 @@ import { once } from 'node:events'
 import { describe, it } from 'node:test'
 
 import { newAccount } from '../../support/accounts.js'
-import { generateSigningKey, startStub, stubEnvironment } from '../../support/stub-process.js'
+import { generateSigningKey, startStub, stopStub, stubEnvironment } from '../../support/stub-process.js'
 import { withTempFile } from '../../support/temp-file.js'
 
 async function startUpLogLinesAndExitCode (seedFilePath) {
@@ -23,9 +23,13 @@ async function startUpLogLinesAndExitCode (seedFilePath) {
     output += chunk
   })
 
-  const [exitCode] = await once(stub, 'exit')
-  const lines = output.trim().split('\n').filter(Boolean).map((line) => JSON.parse(line))
-  return { exitCode, lines }
+  try {
+    const [exitCode] = await once(stub, 'exit', { signal: AbortSignal.timeout(10_000) })
+    const lines = output.trim().split('\n').filter(Boolean).map((line) => JSON.parse(line))
+    return { exitCode, lines }
+  } finally {
+    await stopStub(stub)
+  }
 }
 
 describe('stub start-up', () => {
