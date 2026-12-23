@@ -12,8 +12,12 @@ describe('isGuid', () => {
     assert.equal(isGuid('3FA85F64-5717-4562-B3FC-2C963F66AFA6'), true)
   })
 
-  it('refuses a GUID with surrounding text', () => {
-    assert.equal(isGuid(' 3fa85f64-5717-4562-b3fc-2c963f66afa6'), false)
+  it('refuses a GUID with text before it', () => {
+    assert.equal(isGuid('x3fa85f64-5717-4562-b3fc-2c963f66afa6'), false)
+  })
+
+  it('refuses a GUID with text after it', () => {
+    assert.equal(isGuid('3fa85f64-5717-4562-b3fc-2c963f66afa6x'), false)
   })
 
   it('refuses a GUID without hyphens', () => {
