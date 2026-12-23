@@ -4,81 +4,28 @@ import test from 'node:test'
 
 import { alice } from '../support/accounts.js'
 import {
+  buildAuthUrl,
   cookieHeader,
   decodeJwt,
-  generateCodeChallenge,
-  generateCodeVerifier,
+  exchangeCodeForTokens,
+  fetchMetadata,
   integrationClient,
+  openSignInPage,
+  performLogin,
   policy,
+  providerAt,
+  redirectLocation,
+  refreshTokens,
   serviceId,
   updateCookies
 } from './support/oidc-client.js'
 
 const baseUrl = process.env.TEST_BASE_URL || 'http://localhost:3000'
-const { clientId, clientSecret, redirectUri, postLogoutRedirectUri } = integrationClient
-
-async function fetchMetadata () {
-  const response = await fetch(`${baseUrl}/${policy}/.well-known/openid-configuration`)
-  assert.equal(response.status, 200)
-  return response.json()
-}
-
-function buildAuthUrl (authorizationEndpoint, {
-  state = `state-${crypto.randomUUID()}`,
-  nonce = `nonce-${crypto.randomUUID()}`,
-  codeChallenge = generateCodeChallenge(generateCodeVerifier()),
-  clientId: requestedClientId = clientId,
-  redirectUri: requestedRedirectUri = redirectUri,
-  serviceId: requestedServiceId = serviceId,
-  relationshipId
-} = {}) {
-  const authUrl = new URL(authorizationEndpoint)
-  authUrl.searchParams.set('client_id', requestedClientId)
-  authUrl.searchParams.set('redirect_uri', requestedRedirectUri)
-  authUrl.searchParams.set('response_type', 'code')
-  authUrl.searchParams.set('scope', 'openid offline_access')
-  authUrl.searchParams.set('code_challenge', codeChallenge)
-  authUrl.searchParams.set('code_challenge_method', 'S256')
-  if (requestedServiceId !== null) {
-    authUrl.searchParams.set('serviceId', requestedServiceId)
-  }
-  if (relationshipId) {
-    authUrl.searchParams.set('relationshipId', relationshipId)
-  }
-  authUrl.searchParams.set('state', state)
-  authUrl.searchParams.set('nonce', nonce)
-  return authUrl
-}
-
-async function followSameOriginRedirects (response, jar) {
-  const providerOrigin = new URL(baseUrl).origin
-  let location = new URL(response.headers.get('location'), baseUrl)
-  while (location.origin === providerOrigin) {
-    const redirect = await fetch(location, {
-      redirect: 'manual',
-      headers: { cookie: cookieHeader(jar) }
-    })
-    assert.equal(redirect.status, 303)
-    updateCookies(jar, redirect)
-    location = new URL(redirect.headers.get('location'), baseUrl)
-  }
-  return location
-}
+const provider = providerAt(baseUrl)
+const { clientId, redirectUri, postLogoutRedirectUri } = integrationClient
 
 async function assertSignInRequired (metadata, jar) {
-  const authUrl = buildAuthUrl(metadata.authorization_endpoint)
-
-  let response = await fetch(authUrl, { redirect: 'manual', headers: { cookie: cookieHeader(jar) } })
-  assert.equal(response.status, 303)
-  updateCookies(jar, response)
-  const interactionPath = new URL(response.headers.get('location'), baseUrl).pathname
-
-  response = await fetch(`${baseUrl}${interactionPath}`, {
-    redirect: 'manual',
-    headers: { cookie: cookieHeader(jar) }
-  })
-  assert.equal(response.status, 200)
-  assert.match(await response.text(), /name="username"/)
+  await openSignInPage(provider, buildAuthUrl(metadata.authorization_endpoint), jar)
 }
 
 async function confirmLogout (confirmationPage, jar) {
@@ -102,92 +49,14 @@ async function confirmLogout (confirmationPage, jar) {
   })
   assert.equal(response.status, 303)
   updateCookies(jar, response)
-  return new URL(response.headers.get('location'), baseUrl)
-}
-
-async function performLogin (metadata, jar = new Map(), { username: usernameOverride, serviceId: serviceIdOverride, relationshipId } = {}) {
-  const codeVerifier = generateCodeVerifier()
-  const state = `state-${crypto.randomUUID()}`
-  const nonce = `nonce-${crypto.randomUUID()}`
-  const authUrl = buildAuthUrl(metadata.authorization_endpoint, {
-    state,
-    nonce,
-    codeChallenge: generateCodeChallenge(codeVerifier),
-    serviceId: serviceIdOverride,
-    relationshipId
-  })
-
-  let response = await fetch(authUrl, { redirect: 'manual' })
-  assert.equal(response.status, 303)
-  updateCookies(jar, response)
-  const interactionPath = new URL(response.headers.get('location'), baseUrl).pathname
-
-  response = await fetch(`${baseUrl}${interactionPath}`, {
-    redirect: 'manual',
-    headers: { cookie: cookieHeader(jar) }
-  })
-  assert.equal(response.status, 200)
-  updateCookies(jar, response)
-  assert.match(await response.text(), /name="username"/)
-
-  response = await fetch(`${baseUrl}${interactionPath}/login`, {
-    method: 'POST',
-    redirect: 'manual',
-    headers: {
-      cookie: cookieHeader(jar),
-      'Content-Type': 'application/x-www-form-urlencoded'
-    },
-    body: new URLSearchParams({ username: usernameOverride ?? alice.email }).toString()
-  })
-  assert.equal(response.status, 303)
-  updateCookies(jar, response)
-
-  const callbackUrl = await followSameOriginRedirects(response, jar)
-  assert.equal(callbackUrl.origin + callbackUrl.pathname, redirectUri)
-  assert.equal(callbackUrl.searchParams.get('state'), state)
-  const code = callbackUrl.searchParams.get('code')
-  assert.ok(code)
-
-  return { jar, code, codeVerifier }
-}
-
-async function exchangeCodeForTokens (tokenEndpoint, code, codeVerifier) {
-  const response = await fetch(tokenEndpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      grant_type: 'authorization_code',
-      client_id: clientId,
-      client_secret: clientSecret,
-      code,
-      code_verifier: codeVerifier,
-      redirect_uri: redirectUri
-    }).toString()
-  })
-  assert.equal(response.status, 200)
-  return response.json()
-}
-
-async function refreshTokens (tokenEndpoint, refreshToken) {
-  const response = await fetch(tokenEndpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      grant_type: 'refresh_token',
-      client_id: clientId,
-      client_secret: clientSecret,
-      refresh_token: refreshToken
-    }).toString()
-  })
-  assert.equal(response.status, 200)
-  return response.json()
+  return redirectLocation(response)
 }
 
 test('completes the authorization code + refresh token flow and returns valid claims', async () => {
-  const metadata = await fetchMetadata()
-  const { code, codeVerifier } = await performLogin(metadata)
+  const metadata = await fetchMetadata(provider)
+  const { code, codeVerifier } = await performLogin(provider, metadata)
 
-  const tokenResponse = await exchangeCodeForTokens(metadata.token_endpoint, code, codeVerifier)
+  const tokenResponse = await exchangeCodeForTokens(provider, metadata.token_endpoint, code, codeVerifier)
   assert.ok(tokenResponse.id_token)
   assert.ok(tokenResponse.access_token)
   assert.ok(tokenResponse.refresh_token)
@@ -207,22 +76,22 @@ test('completes the authorization code + refresh token flow and returns valid cl
   assert.equal(idTokenClaims.enrolmentCount, 1)
   assert.equal(idTokenClaims.exp - idTokenClaims.iat, 1200)
 
-  const refreshedTokenResponse = await refreshTokens(metadata.token_endpoint, tokenResponse.refresh_token)
+  const refreshedTokenResponse = await refreshTokens(provider, metadata.token_endpoint, tokenResponse.refresh_token)
   assert.ok(refreshedTokenResponse.access_token)
   assert.ok(refreshedTokenResponse.id_token)
 })
 
 test('narrows relationships and roles to the requested relationshipId', async () => {
-  const metadata = await fetchMetadata()
+  const metadata = await fetchMetadata(provider)
   const johnServiceId = 'b6f7b9be-4b3e-4b1a-9c3a-333333333333'
   const johnRelationshipId = 'r1b2c3d4-0001-0001-0001-000000000005'
-  const { code, codeVerifier } = await performLogin(metadata, new Map(), {
+  const { code, codeVerifier } = await performLogin(provider, metadata, {
     username: 'john.multiple@example.com',
     serviceId: johnServiceId,
     relationshipId: johnRelationshipId
   })
 
-  const tokenResponse = await exchangeCodeForTokens(metadata.token_endpoint, code, codeVerifier)
+  const tokenResponse = await exchangeCodeForTokens(provider, metadata.token_endpoint, code, codeVerifier)
   const idTokenClaims = decodeJwt(tokenResponse.id_token)
 
   assert.equal(idTokenClaims.currentRelationshipId, johnRelationshipId)
@@ -238,8 +107,8 @@ test('completes the authorization code + refresh token flow using the query-para
     token_endpoint: `${baseUrl}/oidc/token?p=${policy}`
   }
 
-  const { code, codeVerifier } = await performLogin(metadata)
-  const tokenResponse = await exchangeCodeForTokens(metadata.token_endpoint, code, codeVerifier)
+  const { code, codeVerifier } = await performLogin(provider, metadata)
+  const tokenResponse = await exchangeCodeForTokens(provider, metadata.token_endpoint, code, codeVerifier)
   assert.ok(tokenResponse.refresh_token)
   assert.equal(tokenResponse.scope, 'openid offline_access')
 
@@ -248,8 +117,8 @@ test('completes the authorization code + refresh token flow using the query-para
 })
 
 test('logs the user out and destroys the session', async () => {
-  const metadata = await fetchMetadata()
-  const { jar } = await performLogin(metadata)
+  const metadata = await fetchMetadata(provider)
+  const { jar } = await performLogin(provider, metadata)
 
   const confirmationPage = await fetch(metadata.end_session_endpoint, {
     redirect: 'manual',
@@ -261,9 +130,9 @@ test('logs the user out and destroys the session', async () => {
 })
 
 test('logs out and redirects to the registered post_logout_redirect_uri when id_token_hint is supplied', async () => {
-  const metadata = await fetchMetadata()
-  const { jar, code, codeVerifier } = await performLogin(metadata)
-  const { id_token: idToken } = await exchangeCodeForTokens(metadata.token_endpoint, code, codeVerifier)
+  const metadata = await fetchMetadata(provider)
+  const { jar, code, codeVerifier } = await performLogin(provider, metadata)
+  const { id_token: idToken } = await exchangeCodeForTokens(provider, metadata.token_endpoint, code, codeVerifier)
   const postLogoutState = `state-${crypto.randomUUID()}`
 
   const endSessionUrl = new URL(metadata.end_session_endpoint)
@@ -282,9 +151,9 @@ test('logs out and redirects to the registered post_logout_redirect_uri when id_
 })
 
 test('logs out and redirects to the registered post_logout_redirect_uri when a POST end_session request supplies id_token_hint', async () => {
-  const metadata = await fetchMetadata()
-  const { jar, code, codeVerifier } = await performLogin(metadata)
-  const { id_token: idToken } = await exchangeCodeForTokens(metadata.token_endpoint, code, codeVerifier)
+  const metadata = await fetchMetadata(provider)
+  const { jar, code, codeVerifier } = await performLogin(provider, metadata)
+  const { id_token: idToken } = await exchangeCodeForTokens(provider, metadata.token_endpoint, code, codeVerifier)
 
   const confirmationPage = await fetch(metadata.end_session_endpoint, {
     method: 'POST',
@@ -304,8 +173,8 @@ test('logs out and redirects to the registered post_logout_redirect_uri when a P
 })
 
 test('logs out and shows the sign-out success page instead of redirecting when id_token_hint is not supplied', async () => {
-  const metadata = await fetchMetadata()
-  const { jar } = await performLogin(metadata)
+  const metadata = await fetchMetadata(provider)
+  const { jar } = await performLogin(provider, metadata)
 
   const endSessionUrl = new URL(metadata.end_session_endpoint)
   endSessionUrl.searchParams.set('client_id', clientId)
@@ -329,7 +198,7 @@ test('logs out and shows the sign-out success page instead of redirecting when i
 })
 
 test('rejects authorization request with unknown client_id', async () => {
-  const metadata = await fetchMetadata()
+  const metadata = await fetchMetadata(provider)
   const authUrl = buildAuthUrl(metadata.authorization_endpoint, { clientId: 'unknown-client', serviceId: null })
 
   const response = await fetch(authUrl, { redirect: 'manual' })
@@ -337,7 +206,7 @@ test('rejects authorization request with unknown client_id', async () => {
 })
 
 test('rejects authorization request with unknown redirect_uri', async () => {
-  const metadata = await fetchMetadata()
+  const metadata = await fetchMetadata(provider)
   const testState = `state-${crypto.randomUUID()}`
   const authUrl = buildAuthUrl(metadata.authorization_endpoint, {
     state: testState,
@@ -355,7 +224,7 @@ test('rejects authorization request with unknown redirect_uri', async () => {
 })
 
 test('rejects authorization request with a missing serviceId', async () => {
-  const metadata = await fetchMetadata()
+  const metadata = await fetchMetadata(provider)
   const testState = `state-${crypto.randomUUID()}`
   const authUrl = buildAuthUrl(metadata.authorization_endpoint, { state: testState, serviceId: null })
 

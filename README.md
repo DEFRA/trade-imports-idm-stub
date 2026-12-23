@@ -85,9 +85,10 @@ what differs.
   `data/accounts.development.json` mounted as its seed file.
 - The Redis adapter and auth context tests run against Redis in a container.
   The account repository and seed tests need no Redis. The integration tests start two instances themselves rather than using Docker
-  Compose. The sign-in helpers in `test/integration/auth-code-flow.test.js`
-  moved to `test/integration/support/oidc-client.js` so the two-instance test
-  shares them.
+  Compose. Each sign-in step (the authorization URL, the sign-in page, the
+  login, the code exchange and the refresh) lives in
+  `test/integration/support/oidc-client.js`, which the auth code flow test
+  and the two-instance test both call.
 - Prettier is not used: upstream's `neostandard` ESLint rules format the code,
   and `npm run lint:fix` applies them.
 - `public/assets` is not committed. `npm run build` makes it from
