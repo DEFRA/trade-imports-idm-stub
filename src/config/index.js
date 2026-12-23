@@ -1,7 +1,3 @@
-/**
- * Centralized configuration from environment variables
- */
-
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -43,11 +39,6 @@ const parseBooleanSetting = (name, value, defaultValue) => {
   return normalizedValue === 'true'
 }
 
-/**
- * Parse OIDC clients from JSON environment variable.
- * Format: OIDC_CLIENTS='[{"client_id":"foo","client_secret":"bar","redirect_uris":["http://localhost:3001/cb"]}]'
- * If not provided, defaults to an empty array (no clients registered).
- */
 const parseClientsFromEnv = () => {
   const clientsJson = process.env.OIDC_CLIENTS
   if (!clientsJson) {
@@ -97,8 +88,6 @@ const oidc = {
   signingKey: parseSigningKey(process.env.SIGNING_KEY),
   ...parseCookieKeySettings(process.env.OIDC_COOKIE_KEYS),
   clients: parseClientsFromEnv(),
-  // Defaults match the real Defra CIDM Azure AD B2C policy's session/token lifetimes, so
-  // these are exposed as env vars purely for convenience and can normally stay unset.
   ttl: {
     sessionSeconds: parsePositiveIntegerSetting('SESSION_TTL_SECONDS', process.env.SESSION_TTL_SECONDS, 1800),
     idTokenSeconds: parsePositiveIntegerSetting('ID_TOKEN_TTL_SECONDS', process.env.ID_TOKEN_TTL_SECONDS, 1200),
@@ -106,8 +95,6 @@ const oidc = {
     refreshTokenSeconds: parsePositiveIntegerSetting('REFRESH_TOKEN_TTL_SECONDS', process.env.REFRESH_TOKEN_TTL_SECONDS, 86400),
     refreshTokenRollingSeconds: parsePositiveIntegerSetting('REFRESH_TOKEN_ROLLING_TTL_SECONDS', process.env.REFRESH_TOKEN_ROLLING_TTL_SECONDS, 86400)
   },
-  // Discovery document path; supports a {policyId} placeholder (path-segment form). A value
-  // without the placeholder serves that literal path and takes the policy via ?p= instead.
   metadataPath: process.env.OIDC_METADATA_PATH || '/{policyId}/.well-known/openid-configuration'
 }
 
@@ -129,7 +116,6 @@ const seedFilePath = process.env.SEED_FILE_PATH || path.join(__dirname, '../../d
 
 const log = {
   level: process.env.LOG_LEVEL || (isProduction ? 'info' : 'debug'),
-  // oidc-provider's own event logging can be tuned independently of the app-wide level
   oidcLevel: process.env.OIDC_LOG_LEVEL || process.env.LOG_LEVEL || (isProduction ? 'info' : 'debug')
 }
 

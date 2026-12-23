@@ -167,6 +167,14 @@ upstream; see its README. What this copy checks on top is in the list above:
 `SIGNING_KEY` is required against a Redis cluster, and a malformed
 `OIDC_CLIENTS` or lifetime stops start-up. Its `MONGO_*`, `ACCOUNT_CACHE_MAX_ENTRIES`
 and `ACCOUNT_CACHE_TTL_MS` settings are gone.
+
+These upstream settings can normally stay unset:
+
+| Setting | Default | Why it can stay unset |
+|---|---|---|
+| `SESSION_TTL_SECONDS`, `ID_TOKEN_TTL_SECONDS`, `ACCESS_TOKEN_TTL_SECONDS`, `REFRESH_TOKEN_TTL_SECONDS`, `REFRESH_TOKEN_ROLLING_TTL_SECONDS` | 1800, 1200, 1200, 86400 and 86400 seconds | The defaults match the session and token lifetimes of the real Defra CIDM Azure AD B2C policy |
+| `OIDC_METADATA_PATH` | `/{policyId}/.well-known/openid-configuration` | The discovery document path. A `{policyId}` placeholder takes the policy as a path segment. A path without it is served as it stands and takes the policy from `?p=` instead |
+
 These are new:
 
 | Setting | Default | What it does |
