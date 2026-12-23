@@ -69,9 +69,8 @@ describe('seedAccountsFromFile', () => {
     const accounts = [newAccount(), newAccount()]
 
     await withTempFile(JSON.stringify(accounts), async (seedFilePath) => {
-      const result = await seedAccountsFromFile(seedFilePath, repository)
+      await seedAccountsFromFile(seedFilePath, repository)
 
-      assert.deepEqual(result, { total: 2 })
       assert.deepEqual((await repository.findAll()).map(({ sub }) => sub).sort(), accounts.map(({ sub }) => sub).sort())
     })
   })

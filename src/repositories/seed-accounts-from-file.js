@@ -48,7 +48,7 @@ async function addRefusingDuplicates (repository, account, seedFilePath) {
  * Adds every account in the file to the repository.
  * @param {string} seedFilePath
  * @param {object} [repository] - The account repository to add the accounts to
- * @returns {Promise<{ total: number }>}
+ * @returns {Promise<void>}
  * @throws {Error} When the file cannot be read, is not a JSON array, holds an item that is not an
  * account with a sub, or holds two accounts sharing a sub, email, contactId or uniqueReference. The
  * message names the file, for an item with no sub its index, and for a duplicate the field and the
@@ -62,6 +62,4 @@ export async function seedAccountsFromFile (seedFilePath, repository = accountRe
   }
 
   logger.info({ tenant: { message: `seedFilePath ${seedFilePath}, accountCount ${accounts.length}` } }, 'Seeded accounts from the seed file')
-
-  return { total: accounts.length }
 }
