@@ -66,14 +66,26 @@ describe('account repository create', () => {
 })
 
 describe('account repository with two accounts sharing a CRN', () => {
-  it('finds the account with the lower sub by that CRN in any case, whichever was created first', async () => {
-    const repository = createAccountRepository()
-    const crn = `shared-${randomUUID()}`
-    await repository.create(newAccount({ sub: 'ffffffff-ffff-4fff-8fff-ffffffffffff', crn }))
-    const lowerSub = await repository.create(newAccount({ sub: '00000000-0000-4000-8000-000000000000', crn: crn.toUpperCase() }))
+  const lowerSub = '00000000-0000-4000-8000-000000000000'
+  const higherSub = 'ffffffff-ffff-4fff-8fff-ffffffffffff'
+  const creationOrders = [
+    { firstCreated: 'higher', subsInCreationOrder: [higherSub, lowerSub] },
+    { firstCreated: 'lower', subsInCreationOrder: [lowerSub, higherSub] }
+  ]
 
-    assert.deepEqual(await repository.findByLoginIdentifier(crn), lowerSub)
-  })
+  for (const { firstCreated, subsInCreationOrder } of creationOrders) {
+    it(`finds the account with the lower sub by that CRN in any case, when the ${firstCreated} sub was created first`, async () => {
+      const repository = createAccountRepository()
+      const crn = `shared-${randomUUID()}`
+      const [first, second] = subsInCreationOrder
+      const created = [
+        await repository.create(newAccount({ sub: first, crn })),
+        await repository.create(newAccount({ sub: second, crn: crn.toUpperCase() }))
+      ]
+
+      assert.deepEqual(await repository.findByLoginIdentifier(crn), created.find(({ sub }) => sub === lowerSub))
+    })
+  }
 })
 
 describe('account repository findAll', () => {
