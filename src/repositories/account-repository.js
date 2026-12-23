@@ -125,10 +125,4 @@ export function createAccountRepository () {
 
 const accountRepository = createAccountRepository()
 
-export const create = accountRepository.create
-export const findAll = accountRepository.findAll
-export const findBySub = accountRepository.findBySub
-export const findByEmail = accountRepository.findByEmail
-export const findByLoginIdentifier = accountRepository.findByLoginIdentifier
-
 export default accountRepository
