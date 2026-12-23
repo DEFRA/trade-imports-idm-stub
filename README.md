@@ -161,7 +161,7 @@ The seed file holds the users of trade-imports-ins-frontend's IDM contract
 tests, the `ins-contract.*@example.test` accounts, after Luke Skywalker. The
 contract tests write no account: they sign these users in and compare their
 tokens with the claims they expect. Changing one of these accounts means
-changing those expectations, in `contract/idm/stub-accounts.test-support.js`
+changing those expectations, in `contract/idm/stub-users.test-support.js`
 in trade-imports-ins-frontend, on a branch of the same name.
 
 [`data/accounts.development.json`](data/accounts.development.json) holds the
