@@ -18,19 +18,30 @@ describe('loadAccountsFromFile', () => {
     })
   })
 
-  it('throws when the file does not exist', () => {
-    assert.throws(() => loadAccountsFromFile('/nonexistent/seed.json'), /Could not read accounts file "\/nonexistent\/seed.json"/)
+  function assertRefusedNamingFileAndReason (filePath, reason) {
+    assert.throws(
+      () => loadAccountsFromFile(filePath),
+      (error) => {
+        assert.ok(error.message.includes(`"${filePath}"`), `expected "${error.message}" to name the file "${filePath}"`)
+        assert.match(error.message, reason)
+        return true
+      }
+    )
+  }
+
+  it('throws naming the file when the file does not exist', () => {
+    assertRefusedNamingFileAndReason('/nonexistent/seed.json', /Could not read/)
   })
 
-  it('throws when the file is not valid JSON', async () => {
+  it('throws naming the file when the file is not valid JSON', async () => {
     await withTempFile('not json', (filePath) => {
-      assert.throws(() => loadAccountsFromFile(filePath), /is not valid JSON/)
+      assertRefusedNamingFileAndReason(filePath, /is not valid JSON/)
     })
   })
 
-  it('throws when the file does not contain a JSON array', async () => {
+  it('throws naming the file when the file does not contain a JSON array', async () => {
     await withTempFile('{"sub":"a"}', (filePath) => {
-      assert.throws(() => loadAccountsFromFile(filePath), /must contain a JSON array/)
+      assertRefusedNamingFileAndReason(filePath, /must contain a JSON array/)
     })
   })
 
