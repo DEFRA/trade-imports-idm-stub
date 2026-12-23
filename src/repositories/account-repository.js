@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto'
 const lowerCase = (value) => value.toLowerCase()
 const unchanged = (value) => value
 
-const indexedFields = [
+const matchedFields = [
   { field: 'email', unique: true, normalize: lowerCase },
   { field: 'contactId', unique: true, normalize: unchanged },
   { field: 'uniqueReference', unique: true, normalize: unchanged },
@@ -18,12 +18,12 @@ export class DuplicateAccountError extends Error {
   }
 }
 
-function indexedValueOf (account, field) {
+function comparableValueOf (account, field) {
   const value = account?.[field]
   if (value === undefined || value === null) {
     return undefined
   }
-  const { normalize } = indexedFields.find((indexed) => indexed.field === field)
+  const { normalize } = matchedFields.find((matched) => matched.field === field)
   return normalize(String(value))
 }
 
@@ -39,13 +39,13 @@ export function createAccountRepository () {
   const accountsBySub = new Map()
 
   function accountsMatching (field, value) {
-    const wanted = indexedValueOf({ [field]: value }, field)
-    return [...accountsBySub.values()].filter((account) => indexedValueOf(account, field) === wanted)
+    const wanted = comparableValueOf({ [field]: value }, field)
+    return [...accountsBySub.values()].filter((account) => comparableValueOf(account, field) === wanted)
   }
 
   function refuseUniqueFieldsTaken (account) {
-    for (const { field } of indexedFields.filter(({ unique }) => unique)) {
-      if (indexedValueOf(account, field) === undefined) {
+    for (const { field } of matchedFields.filter(({ unique }) => unique)) {
+      if (comparableValueOf(account, field) === undefined) {
         continue
       }
       if (accountsMatching(field, account[field]).length > 0) {
