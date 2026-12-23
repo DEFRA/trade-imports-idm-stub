@@ -4,7 +4,7 @@ import logger from '../logging/logger.js'
 
 /**
  * @param {string} seedFilePath
- * @returns {object[]} Parsed account documents
+ * @returns {object[]} The accounts in the file
  */
 export function loadAccountsFromFile (seedFilePath) {
   let raw
@@ -22,7 +22,7 @@ export function loadAccountsFromFile (seedFilePath) {
   }
 
   if (!Array.isArray(accounts)) {
-    throw new Error(`Seed file "${seedFilePath}" must contain a JSON array of account documents`)
+    throw new Error(`Seed file "${seedFilePath}" must contain a JSON array of accounts`)
   }
 
   const indexWithoutSub = accounts.findIndex((account) => typeof account?.sub !== 'string' || account.sub === '')
