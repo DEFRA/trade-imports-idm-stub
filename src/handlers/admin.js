@@ -9,7 +9,7 @@ function notFound (h) {
   return h.response({ error: 'not_found' }).code(404)
 }
 
-export async function listAccounts (request, h) {
+export async function readAccounts (request, h) {
   if (request.query.email !== undefined) {
     if (request.query.email === '') {
       return badRequest(h, 'The email query parameter must not be empty')
