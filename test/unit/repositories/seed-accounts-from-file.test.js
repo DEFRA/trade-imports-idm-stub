@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
 import { loadConfigWithSettings } from '../config/load-config.js'
-import { loadAccountsFromFile, seedAccountsFromFile } from '../../../src/db/seed-accounts-from-file.js'
+import { loadAccountsFromFile, seedAccountsFromFile } from '../../../src/repositories/seed-accounts-from-file.js'
 import { createAccountRepository } from '../../../src/repositories/account-repository.js'
 import { newAccount } from '../../support/accounts.js'
 import { withTempFile } from '../../support/temp-file.js'

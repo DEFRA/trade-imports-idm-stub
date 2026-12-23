@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import accountRepository, { DuplicateAccountError } from '../repositories/account-repository.js'
+import accountRepository, { DuplicateAccountError } from './account-repository.js'
 import logger from '../logging/logger.js'
 
 /**

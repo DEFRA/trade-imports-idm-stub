@@ -3,7 +3,7 @@ import config from './config/index.js'
 import { registerPlugins } from './plugins/index.js'
 import routes from './routes/index.js'
 import { connect, disconnect } from './db/index.js'
-import { seedAccountsFromFile } from './db/seed-accounts-from-file.js'
+import { seedAccountsFromFile } from './repositories/seed-accounts-from-file.js'
 import logger from './logging/logger.js'
 import { assertAdminApiKeyConfigured } from './admin/auth.js'
 
