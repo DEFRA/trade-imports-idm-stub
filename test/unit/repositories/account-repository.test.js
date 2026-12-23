@@ -5,6 +5,9 @@ import { describe, it } from 'node:test'
 import { createAccountRepository, DuplicateAccountError } from '../../../src/repositories/account-repository.js'
 import { newAccount } from '../../support/accounts.js'
 
+const lowerSub = '00000000-0000-4000-8000-000000000000'
+const higherSub = 'ffffffff-ffff-4fff-8fff-ffffffffffff'
+
 describe('account repository create', () => {
   it('stores the account with an id and server timestamps', async () => {
     const repository = createAccountRepository()
@@ -66,8 +69,6 @@ describe('account repository create', () => {
 })
 
 describe('account repository with two accounts sharing a CRN', () => {
-  const lowerSub = '00000000-0000-4000-8000-000000000000'
-  const higherSub = 'ffffffff-ffff-4fff-8fff-ffffffffffff'
   const creationOrders = [
     { firstCreated: 'higher', subsInCreationOrder: [higherSub, lowerSub] },
     { firstCreated: 'lower', subsInCreationOrder: [lowerSub, higherSub] }
@@ -92,9 +93,9 @@ describe('account repository findAll', () => {
   it('returns every account, oldest first', async (t) => {
     t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-01-01T00:00:00.000Z') })
     const repository = createAccountRepository()
-    const first = await repository.create(newAccount({ sub: 'ffffffff-ffff-4fff-8fff-ffffffffffff' }))
+    const first = await repository.create(newAccount({ sub: higherSub }))
     t.mock.timers.tick(1000)
-    const second = await repository.create(newAccount({ sub: '00000000-0000-4000-8000-000000000000' }))
+    const second = await repository.create(newAccount({ sub: lowerSub }))
 
     assert.deepEqual(await repository.findAll(), [first, second])
   })
