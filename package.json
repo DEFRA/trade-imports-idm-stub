@@ -48,7 +48,7 @@
     "eslint": "10.17.0",
     "husky": "9.1.7",
     "neostandard": "0.14.2",
-    "sass": "1.109.0",
+    "sass": "2.1.0",
     "testcontainers": "12.2.3"
   }
 }
