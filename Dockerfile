@@ -22,8 +22,8 @@ ARG PORT_DEBUG
 ENV PORT=${PORT}
 EXPOSE ${PORT} ${PORT_DEBUG}
 
-COPY --chown=node:node --chmod=755 package*.json ./
-RUN npm install --ignore-scripts
+COPY --chown=node:node --chmod=755 package*.json .npmrc ./
+RUN npm ci --ignore-scripts
 COPY --chown=node:node --chmod=755 src/ ./src/
 COPY --from=final-data --chown=node:node /tmp/data/ ./data/
 RUN npm run build
@@ -42,7 +42,7 @@ USER root
 RUN apk add --no-cache curl
 USER node
 
-COPY --from=development /home/node/package*.json ./
+COPY --from=development /home/node/package*.json /home/node/.npmrc ./
 COPY --from=development /home/node/src ./src/
 COPY --from=development /home/node/public ./public/
 COPY --from=development /home/node/data ./data/
