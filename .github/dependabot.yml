@@ -37,14 +37,6 @@ updates:
           - 'typescript-eslint'
           - '@typescript-eslint/*'
 
-      # @vitest/coverage-v8 and the other @vitest packages pin the exact
-      # vitest version they were released with.
-      vitest:
-        applies-to: version-updates
-        patterns:
-          - 'vitest'
-          - '@vitest/*'
-
       # On CDP every outbound fetch, Wreck and Bell call goes through the
       # proxy these packages wire, and CI and the stack set no proxy, so a
       # bump of one alone merges on green and can break every outbound call on
