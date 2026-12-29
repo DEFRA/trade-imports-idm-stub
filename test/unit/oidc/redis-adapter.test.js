@@ -3,7 +3,7 @@ import { describe, it } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 
 import { RedisAdapter } from '../../../src/oidc/redis-adapter.js'
-import { useTestRedis } from '../../support/redis.js'
+import { useTestRedis } from '../../test-helpers/redis.js'
 
 const connect = useTestRedis()
 let sharedRedis

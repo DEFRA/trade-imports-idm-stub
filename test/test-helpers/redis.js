@@ -3,11 +3,11 @@ import { after, before } from 'node:test'
 import { GenericContainer } from 'testcontainers'
 
 import { buildRedisClient } from '../../src/db/index.js'
+import { containerImage } from './containers/container-image.js'
 
 export async function startRedis () {
-  const redisImage = 'redis:7.2.3-alpine3.18'
   const redisPort = 6379
-  const container = await new GenericContainer(redisImage).withExposedPorts(redisPort).start()
+  const container = await new GenericContainer(containerImage('redis')).withExposedPorts(redisPort).start()
   return {
     host: container.getHost(),
     port: container.getMappedPort(redisPort),

@@ -6,8 +6,8 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 
 import { loadAccountsFromFile, seedAccountsFromFile } from '../../../src/db/seed-accounts-from-file.js'
-import { createTestAccountRepository, newAccount } from '../../support/accounts.js'
-import { useTestRedis } from '../../support/redis.js'
+import { createTestAccountRepository, newAccount } from '../../test-helpers/accounts.js'
+import { useTestRedis } from '../../test-helpers/redis.js'
 
 const connect = useTestRedis()
 

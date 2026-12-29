@@ -4,7 +4,7 @@ import { once } from 'node:events'
 import { setTimeout as delay } from 'node:timers/promises'
 
 import { adminApiKey, integrationClient } from './integration/support/oidc-client.js'
-import { startRedis } from './support/redis.js'
+import { startRedis } from './test-helpers/redis.js'
 
 const firstPort = Number(process.env.TEST_PORT ?? 3300)
 const secondPort = firstPort + 1

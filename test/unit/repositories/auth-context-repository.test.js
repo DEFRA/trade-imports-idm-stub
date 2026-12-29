@@ -5,7 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { createCache } from '../../../src/cache/cache.js'
 import config from '../../../src/config/index.js'
 import { createAuthContextRepository } from '../../../src/repositories/auth-context-repository.js'
-import { useTestRedis } from '../../support/redis.js'
+import { useTestRedis } from '../../test-helpers/redis.js'
 
 const connect = useTestRedis()
 

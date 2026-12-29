@@ -3,8 +3,8 @@ import { randomUUID } from 'node:crypto'
 import { describe, it } from 'node:test'
 
 import { DuplicateAccountError } from '../../../src/repositories/account-repository.js'
-import { createTestAccountRepository, newAccount } from '../../support/accounts.js'
-import { useTestRedis } from '../../support/redis.js'
+import { createTestAccountRepository, newAccount } from '../../test-helpers/accounts.js'
+import { useTestRedis } from '../../test-helpers/redis.js'
 
 const connect = useTestRedis()
 
