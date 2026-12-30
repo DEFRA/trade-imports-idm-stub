@@ -1,13 +1,9 @@
-/**
- * Hapi server creation and configuration
- */
-
 import Hapi from '@hapi/hapi'
 import config from './config/index.js'
 import { registerPlugins } from './plugins/index.js'
 import routes from './routes/index.js'
 import { connect, disconnect } from './db/index.js'
-import { seedAccountsFromFile } from './db/seed-accounts-from-file.js'
+import { seedAccountsFromFile } from './repositories/seed-accounts-from-file.js'
 import logger from './logging/logger.js'
 import { assertAdminApiKeyConfigured } from './admin/auth.js'
 
@@ -18,29 +14,24 @@ const server = Hapi.server({
   host: config.host
 })
 
-await connect()
-
-if (config.seedFilePath) {
-  try {
-    await seedAccountsFromFile(config.seedFilePath)
-  } catch (error) {
-    logger.error({ err: error }, `Failed to seed accounts from file "${config.seedFilePath}". App will continue to boot.`)
-  }
+try {
+  await seedAccountsFromFile(config.seedFilePath)
+} catch (error) {
+  logger.fatal({ err: error, tenant: { message: `seedFilePath ${config.seedFilePath}` } }, 'Refused to start: the seed file could not be loaded')
+  process.exit(1)
 }
 
-// Register all plugins (views, static files, logging, etc.)
+await connect()
+
 await registerPlugins(server, config)
 
-// Register all routes
 server.route(routes)
 
-// Handle unhandled rejections
 process.on('unhandledRejection', error => {
   logger.fatal({ err: error }, 'Unhandled rejection')
   process.exit(1)
 })
 
-// Handle graceful shutdown
 process.on('SIGINT', async () => {
   logger.info('Shutting down...')
   await server.stop()
@@ -55,9 +46,7 @@ process.on('SIGTERM', async () => {
   process.exit(0)
 })
 
-// Start server
 await server.start()
-logger.info(`Server running at ${server.info.uri}`)
-logger.info(`OIDC discovery document available at ${config.oidc.issuer}${config.oidc.metadataPath}`)
+logger.info({ tenant: { message: `discoveryUrl ${config.oidc.issuer}${config.oidc.metadataPath}` } }, 'OIDC discovery document available')
 
 export default server
