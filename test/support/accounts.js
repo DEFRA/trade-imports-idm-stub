@@ -1,8 +1,5 @@
 import { randomUUID } from 'node:crypto'
 
-import { createCache } from '../../src/cache/cache.js'
-import { createAccountRepository } from '../../src/repositories/account-repository.js'
-
 export function newAccount (overrides = {}) {
   const sub = randomUUID()
   return {
@@ -16,6 +13,8 @@ export function newAccount (overrides = {}) {
   }
 }
 
-export function createTestAccountRepository (redis) {
-  return createAccountRepository({ redisClient: () => redis, cache: createCache({ maxEntries: 20 }) })
+export const alice = {
+  sub: 'a1b2c3d4-0001-0001-0001-000000000001',
+  email: 'alice.standard@example.com',
+  contactId: 'a1b2c3d4-0001-0001-0001-aabbccdd0001'
 }

@@ -13,8 +13,6 @@ function replaceEnvironment (values) {
 export async function loadConfigWithSettings (settings) {
   const settingNamesTheConfigReads = [
     'ACCESS_TOKEN_TTL_SECONDS',
-    'ACCOUNT_CACHE_MAX_ENTRIES',
-    'ACCOUNT_CACHE_TTL_MS',
     'ADMIN_API_KEY',
     'AUTH_CONTEXT_CACHE_MAX_ENTRIES',
     'HOST',

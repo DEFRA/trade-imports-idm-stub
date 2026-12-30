@@ -15,12 +15,11 @@ import authContextRepository from '../repositories/auth-context-repository.js'
 import { registerEventLogging } from './event-logging.js'
 import { logger } from '../logging/logger.js'
 import { refreshTokenTtl } from './refresh-token-ttl.js'
+import { isGuid } from '../common/guid.js'
 
 if (config.oidc.usesDevelopmentCookieKey) {
   logger.warn('OIDC cookies: no OIDC_COOKIE_KEYS set - signing with the fixed development key')
 }
-
-const guidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export const providerConfiguration = {
   adapter: RedisAdapter,
@@ -42,39 +41,25 @@ export const providerConfiguration = {
   enabledJWA: {
     idTokenSigningAlgValues: ['RS256']
   },
-  // Matches the real Defra CIDM Azure AD B2C policy's rolling session and token lifetimes
   ttl: {
     Session: () => config.oidc.ttl.sessionSeconds,
     IdToken: () => config.oidc.ttl.idTokenSeconds,
     AccessToken: () => config.oidc.ttl.accessTokenSeconds,
-    // token.totalLifetime() tracks elapsed time since the first token in the rotation chain,
-    // surviving rotation - this is what lets us enforce B2C's separate absolute/rolling caps
     RefreshToken: (ctx, token) => refreshTokenTtl(token.totalLifetime(), config.oidc.ttl),
-    // A Grant must outlive every RefreshToken that references it, so tie it to the same
-    // absolute cap rather than oidc-provider's unrelated 14-day default
     Grant: () => config.oidc.ttl.refreshTokenSeconds,
-    // No B2C equivalent to align to - kept at oidc-provider's own default, set explicitly
-    // only to silence its "default ttl.* function called" startup notice
     Interaction: () => 60 * 60
   },
-  // B2C issues a new refresh token on every redemption - match that instead of oidc-provider's
-  // default heuristic (which only rotates confidential-client tokens once 70% of ttl has passed)
   rotateRefreshToken: (ctx) => {
     const totalLifetime = ctx.oidc.entities.RefreshToken.totalLifetime()
     const absoluteMax = config.oidc.ttl.refreshTokenSeconds
-
-    // Stop rotation if we have reached or exceeded the absolute cap
     return totalLifetime < absoluteMax
   },
   scopes: ['openid', 'offline_access'],
-  // Policy identifier and service/relationship selection preserved into the interaction
-  // session for the authorize flow. This runs after redirect_uri/client_id are already
-  // validated, so oidc-provider can safely deliver the error back to the client's redirect_uri itself.
   extraParams: {
     p: null,
     relationshipId: null,
     async serviceId (ctx, value) {
-      if (!value || !guidPattern.test(value)) {
+      if (!isGuid(value)) {
         throw new oidc.errors.CustomOIDCProviderError(
           'server_error',
           'ServiceId is invalid: The ServiceId must not be null or empty.\r\nThe ServiceId must be a valid GUID.'
@@ -95,9 +80,7 @@ export const providerConfiguration = {
     devInteractions: { enabled: false },
     rpInitiatedLogout: {
       enabled: true,
-      // Skip the sign-out confirmation prompt and log the user out immediately
       logoutSource: async (ctx, form) => {
-        // Inject logout=yes so the provider fully destroys the session, not just the client grant
         const formWithLogout = form.replace('</form>', '<input type="hidden" name="logout" value="yes"/></form>')
         ctx.body = `<!DOCTYPE html><html><head><title>Signing out</title></head><body>${formWithLogout}<script>document.forms[0].submit()</script></body></html>`
       },
@@ -121,8 +104,6 @@ export const providerConfiguration = {
     return {
       accountId: account.sub,
       async claims () {
-        // token carries the grantId once tokens are actually being issued; absent during the
-        // initial login-time lookup, when claims() isn't invoked yet
         const context = token ? await authContextRepository.findByGrantId(token.grantId) : {}
         return buildAccountClaims(account, context ?? {})
       }
@@ -132,12 +113,8 @@ export const providerConfiguration = {
 }
 
 const provider = new oidc.Provider(config.oidc.issuer, providerConfiguration)
-
-// Enable proxy support for the OIDC provider
-// allowing it to correctly handle requests behind a reverse proxy.
 provider.proxy = true
 
-// Independently tunable via OIDC_LOG_LEVEL, since oidc-provider's event volume can be noisy
 const oidcLogger = logger.child({}, { level: config.log.oidcLevel })
 registerEventLogging(provider, oidcLogger)
 

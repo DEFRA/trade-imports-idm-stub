@@ -1,10 +1,8 @@
 import { spawn } from 'node:child_process'
-import { generateKeyPairSync } from 'node:crypto'
-import { once } from 'node:events'
 import { setTimeout as delay } from 'node:timers/promises'
 
-import { adminApiKey, integrationClient } from './integration/support/oidc-client.js'
 import { startRedis } from './support/redis.js'
+import { generateSigningKey, startStub, stopStub, stubEnvironment } from './support/stub-process.js'
 
 const firstPort = Number(process.env.TEST_PORT ?? 3300)
 const secondPort = firstPort + 1
@@ -13,45 +11,6 @@ const secondBaseUrl = `http://localhost:${secondPort}`
 
 process.env.TEST_BASE_URL = firstBaseUrl
 process.env.TEST_SECOND_BASE_URL = secondBaseUrl
-
-function generateSigningKey () {
-  const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
-  return Buffer.from(privateKey.export({ type: 'pkcs8', format: 'pem' })).toString('base64')
-}
-
-function stubEnvironment ({ redis, port, signingKey }) {
-  return {
-    ...process.env,
-    PORT: String(port),
-    SIGNING_KEY: signingKey,
-    PUBLIC_URL: firstBaseUrl,
-    REDIS_HOST: redis.host,
-    REDIS_PORT: String(redis.port),
-    USE_SINGLE_INSTANCE_CACHE: 'true',
-    REDIS_TLS: 'false',
-    LOG_LEVEL: process.env.LOG_LEVEL ?? 'warn',
-    SEED_FILE_PATH: 'data/accounts.development.json',
-    OIDC_COOKIE_KEYS: 'integration-test-cookie-key',
-    ADMIN_API_KEY: adminApiKey,
-    OIDC_CLIENTS: JSON.stringify([{
-      client_id: integrationClient.clientId,
-      client_secret: integrationClient.clientSecret,
-      redirect_uris: [integrationClient.redirectUri],
-      post_logout_redirect_uris: [integrationClient.postLogoutRedirectUri]
-    }])
-  }
-}
-
-function startStub (environment) {
-  return spawn(process.execPath, ['src/index.js'], { env: environment, stdio: 'inherit' })
-}
-
-async function stopStub (stub) {
-  if (stub.exitCode === null) {
-    stub.kill('SIGTERM')
-    await once(stub, 'exit')
-  }
-}
 
 async function waitForReadiness (baseUrl) {
   const deadline = Date.now() + 30_000
@@ -88,7 +47,7 @@ function runIntegrationTests () {
 
 const redis = await startRedis()
 const signingKey = generateSigningKey()
-const stubs = [firstPort, secondPort].map((port) => startStub(stubEnvironment({ redis, port, signingKey })))
+const stubs = [firstPort, secondPort].map((port) => startStub(stubEnvironment({ publicUrl: firstBaseUrl, port, signingKey, redis })))
 
 let exitCode = 0
 
