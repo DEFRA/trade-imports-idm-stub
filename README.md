@@ -228,6 +228,11 @@ npm test
   a sign-in between the two at every request and checks the tokens against
   each instance's JWKS.
 
+Both start Redis from the image named in
+`test/test-helpers/containers/redis.Dockerfile`, the tag the workspace stack
+runs. Dependabot moves it there, and `tim deps check` fails when it differs
+from the stack's.
+
 `npm run test:integration` runs the HTTP tests against a stub you have already
 started, at `TEST_BASE_URL` (and `TEST_SECOND_BASE_URL` for the two-instance
 test, which is skipped without it).

@@ -1,8 +1,8 @@
 import { spawn } from 'node:child_process'
 import { setTimeout as delay } from 'node:timers/promises'
 
-import { startRedis } from './support/redis.js'
-import { generateSigningKey, startStub, stopStub, stubEnvironment } from './support/stub-process.js'
+import { startRedis } from './test-helpers/redis.js'
+import { generateSigningKey, startStub, stopStub, stubEnvironment } from './test-helpers/stub-process.js'
 
 const firstPort = Number(process.env.TEST_PORT ?? 3300)
 const secondPort = firstPort + 1

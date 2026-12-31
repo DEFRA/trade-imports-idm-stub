@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { describe, it } from 'node:test'
 
-import { newAccount } from '../../support/accounts.js'
-import { generateSigningKey, startStub, stopStub, stubEnvironment } from '../../support/stub-process.js'
-import { withTempFile } from '../../support/temp-file.js'
+import { newAccount } from '../../test-helpers/accounts.js'
+import { generateSigningKey, startStub, stopStub, stubEnvironment } from '../../test-helpers/stub-process.js'
+import { withTempFile } from '../../test-helpers/temp-file.js'
 
 async function startUpLogLinesAndExitCode (seedFilePath) {
   const environment = {

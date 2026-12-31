@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createRemoteJWKSet, jwtVerify } from 'jose'
 
-import { alice } from '../support/accounts.js'
+import { alice } from '../test-helpers/accounts.js'
 import {
   exchangeCodeForTokens,
   fetchMetadata,

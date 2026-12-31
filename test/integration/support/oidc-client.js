@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
 
-import { alice } from '../../support/accounts.js'
+import { alice } from '../../test-helpers/accounts.js'
 
 export const integrationClient = {
   clientId: process.env.CLIENT_ID || 'integration-test-client',

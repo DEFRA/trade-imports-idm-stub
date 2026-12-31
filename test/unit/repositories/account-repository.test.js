@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { describe, it } from 'node:test'
 
 import { createAccountRepository, DuplicateAccountError } from '../../../src/repositories/account-repository.js'
-import { newAccount } from '../../support/accounts.js'
+import { newAccount } from '../../test-helpers/accounts.js'
 
 const lowerSub = '00000000-0000-4000-8000-000000000000'
 const higherSub = 'ffffffff-ffff-4fff-8fff-ffffffffffff'
